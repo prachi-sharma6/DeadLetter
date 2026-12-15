@@ -1,0 +1,36 @@
+# Publishes @deadletter/sdk to npm when a tag like `sdk-v1.0.0` is pushed. The tag must match packages/sdk/package.json.
+# Needs the repository secret NPM_TOKEN (an npm "Automation" or granular publish token). See docs/sdk-release.md.
+name: Release SDK
+
+on:
+  push:
+    tags: ['sdk-v*']
+
+permissions:
+  contents: read
+  id-token: write # npm provenance: links the published package to this exact commit and workflow
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - name: Tag matches package version
+        run: |
+          version=$(node -p "require('./packages/sdk/package.json').version")
+          test "sdk-v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != sdk-v$version"; exit 1; }
+      - name: Unit tests
+        run: npx vitest run --project unit packages/sdk
+      - name: Build and check package contents
+        run: npm run build:sdk && node packages/sdk/scripts/check-pack.mjs
+      - name: Publish
+        run: npm publish -w @deadletter/sdk --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

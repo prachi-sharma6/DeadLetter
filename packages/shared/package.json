@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Pure, dependency-light code shared by every app (no Node or browser specifics)",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./redact": "./src/domain/redact.ts"
   },
   "dependencies": {
     "zod": "4.6.7"

@@ -59,6 +59,8 @@ jobs:
         run: npm run test:integration
       - name: Build
         run: npm run build
+      - name: Build SDK and check the npm package contents
+        run: npm run build:sdk && node packages/sdk/scripts/check-pack.mjs
 
   docker:
     name: Docker images build

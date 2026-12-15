@@ -2,8 +2,8 @@
 
 Monitor, inspect, debug, retry and recover failed background jobs.
 
-> **Status: Phase 0 (foundations).** The repository has the tooling, CI, builds and deployable skeletons. Product
-> features land phase by phase; see [PLAN.md](PLAN.md).
+> **Status: Phases 0–3 done** (accounts, teams, projects, API keys, the public ingestion API and the SDK). Live at
+> https://deadletter.onrender.com. Next: the recovery engine (Phase 4). See [PLAN.md](PLAN.md).
 
 ## Repository layout
 
@@ -15,6 +15,9 @@ Monitor, inspect, debug, retry and recover failed background jobs.
 | `packages/shared`  | Pure TypeScript shared by every app (validation, domain logic)           |
 | `packages/runtime` | Node helpers: logging, Redis, graceful shutdown, timeouts                |
 | `packages/db`      | Prisma schema, migrations and client                                     |
+| `packages/core`    | Server-side domain services (identity, ingestion, outbox, quotas)        |
+| `packages/sdk`     | `@deadletter/sdk`, the npm package apps use to report jobs               |
+| `examples`         | Runnable example apps (BullMQ)                                           |
 | `docs/adr`         | Architecture decision records                                            |
 
 ## Requirements
@@ -46,6 +49,26 @@ Open <http://localhost:5173>. The page shows live database, Redis and worker sta
 | `npm test`                               | Unit + integration tests                                    |
 | `npm run test:unit` / `test:integration` | Integration tests need Postgres + Redis from `.env.test`    |
 | `npm run audit:prod`                     | Fail on high-severity advisories in production dependencies |
+
+## Reporting jobs from your app
+
+1. Sign up at https://deadletter.onrender.com, create a project, and create an API key (**API keys** → **Create**).
+   Copy the key: it is shown once.
+2. Install the SDK and instrument your worker:
+
+   ```js
+   import { DeadLetter, instrumentBullMQ } from '@deadletter/sdk';
+
+   const dl = new DeadLetter({ apiKey: process.env.DEADLETTER_API_KEY });
+   instrumentBullMQ(dl, worker); // BullMQ
+   await dl.track({ queue: 'emails', name: 'send', payload }, () => sendEmail(payload)); // anything else
+   ```
+
+3. Every attempt, failure, retry and dead letter now shows up in DeadLetter.
+
+Details: [SDK README](packages/sdk/README.md), the runnable [BullMQ example](examples/bullmq-app), and the interactive
+API reference at [/docs/api](https://deadletter.onrender.com/docs/api) (OpenAPI JSON at `/v1/openapi.json`). Apps in
+other languages can call the HTTP API directly with `Authorization: Bearer <key>`.
 
 ## Health endpoints
 

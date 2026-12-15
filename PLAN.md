@@ -1,6 +1,6 @@
 # DeadLetter: production plan
 
-Status: **approved**. Phases 0–2 done and deployed (https://deadletter.onrender.com); Phase 3 next.
+Status: **approved**. Phases 0–3 done and deployed (https://deadletter.onrender.com); Phase 4 next.
 Date: 2026-11-21. Free-tier facts below were checked on this date and change often; each phase that depends on one re-checks it.
 
 ---
@@ -141,6 +141,7 @@ Size key: **S** ≈ 1–2 working sessions, **M** ≈ 3–5, **L** ≈ 6+. Each 
 - `@deadletter/sdk` v1: an in-memory batching buffer flushed every 1 s, timeouts, retries with backoff, never logs keys or payloads, **`instrumentBullMQ()`** adapter, `track()` wrapper, and pull-agent mode (`dl.agent.start({ handlers })`).
 - SDK published to npm with semantic versioning and a changelog.
 - **Exit:** an example app in `examples/bullmq-app` reports jobs end to end against the deployed API.
+- **Done 2026-12-15** ([ADR 0012](docs/adr/0012-ingestion-api-and-sdk.md)). Change: the pull agent (`dl.agent.start`) moved to Phase 4 with its server-side command queue, shipping as SDK 1.1. npm publishing is ready (tag `sdk-v*`) and waits on the maintainer's npm account ([docs/sdk-release.md](docs/sdk-release.md)).
 
 ### Phase 4: Execution and recovery engine (L)
 
@@ -149,7 +150,7 @@ Size key: **S** ≈ 1–2 working sessions, **M** ≈ 3–5, **L** ≈ 6+. Each 
 - Manual retry, bulk retry by ids or filter (async background operation with progress), cancel, cancel pending retry.
 - Replay as a new job: completed-job guard with explicit acknowledgement, payload override with shape check, de-duplication.
 - Push executor: encrypted webhook secrets (AES-256-GCM with an app key), DNS-pinned SSRF-safe fetch, response cap, timeout.
-- Pull executor: command queue per project, lease and acknowledgement, timeouts return the command.
+- Pull executor: command queue per project, lease and acknowledgement, timeouts return the command; SDK 1.1 adds `dl.agent.start({ handlers })` (moved from Phase 3).
 - Leader-only repeatable jobs: outbox dispatch, reconciliation, retention, rollups, alert evaluation.
 - **Exit:** queue test suite green in CI, covering crash mid-job, Redis flush, double-click retry, concurrent workers, worker restart with delayed retries, and pull-agent disconnect.
 

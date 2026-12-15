@@ -25,6 +25,8 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/runtime/package.json packages/runtime/
 COPY packages/db/package.json packages/db/
 COPY packages/core/package.json packages/core/
+COPY packages/sdk/package.json packages/sdk/
+COPY examples/bullmq-app/package.json examples/bullmq-app/
 COPY packages/db/prisma packages/db/prisma
 RUN npm ci --ignore-scripts=false
 

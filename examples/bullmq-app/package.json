@@ -1,0 +1,14 @@
+{
+  "name": "deadletter-example-bullmq",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A BullMQ app that reports its jobs to DeadLetter",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env index.js"
+  },
+  "dependencies": {
+    "@deadletter/sdk": "1.0.0",
+    "bullmq": "5.81.5"
+  }
+}

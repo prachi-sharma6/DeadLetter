@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src", "test", "tsup.config.ts"],
+  "references": [
+    { "path": "../shared" },
+    { "path": "../core" },
+    { "path": "../db" },
+    { "path": "../runtime" },
+    { "path": "../../apps/api" }
+  ]
+}
