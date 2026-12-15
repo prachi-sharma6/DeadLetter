@@ -13,6 +13,13 @@ import { RateLimiter } from './http/rate-limit';
 import { buildRouter } from './http/registry';
 import { trustProxySetting } from './http/trusted-proxies';
 import { routes } from './routes';
+import { mountApiDocs } from './v1/docs';
+import { buildOpenApi } from './v1/openapi';
+import { buildV1Router } from './v1/registry';
+import { v1Routes } from './v1/routes';
+
+/** Version of the public /v1 API contract (OpenAPI info.version). */
+export const API_VERSION = '1.0.0';
 
 export type { AppDeps };
 
@@ -117,9 +124,21 @@ export function createApp(deps: AppDeps) {
   });
 
   // Console API (cookie sessions). Every route is declared in ./routes with its access scope.
-  app.use('/api', buildRouter(routes, deps, new RateLimiter(redis, logger, config.RATE_LIMITS === 'on')));
+  const limiter = new RateLimiter(redis, logger, config.RATE_LIMITS === 'on');
+  const notFound: RequestHandler = (req, _res, next) =>
+    next(new HttpError(404, 'NOT_FOUND', `No route for ${req.method} ${req.baseUrl}${req.path}`));
+  app.use('/api', buildRouter(routes, deps, limiter));
+  app.use('/api', notFound);
 
-  app.use('/api', (req, _res, next) => next(new HttpError(404, 'NOT_FOUND', `No route for ${req.method} ${req.path}`)));
+  // Public API (project API keys). The OpenAPI document is generated from the same route list.
+  const openApi = buildOpenApi(v1Routes, { serverUrl: config.APP_ORIGIN, version: API_VERSION });
+  app.get('/v1/openapi.json', (_req, res) => {
+    res.setHeader('cache-control', 'public, max-age=300');
+    res.json(openApi);
+  });
+  app.use('/v1', buildV1Router(v1Routes, deps, limiter));
+  app.use('/v1', notFound);
+  mountApiDocs(app);
 
   // Serve the built SPA from the same origin, so session cookies stay first-party and no CORS is needed.
   if (config.WEB_DIST_DIR) {

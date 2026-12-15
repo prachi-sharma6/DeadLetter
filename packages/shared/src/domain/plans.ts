@@ -15,6 +15,8 @@ export interface PlanLimits {
   /** Larger payloads are rejected at ingestion. */
   maxPayloadBytes: number;
   apiKeysPerProject: number;
+  /** Queues are created on first use by ingestion; this bounds how many. */
+  queuesPerProject: number;
   alertEmailsPerOrgPerDay: number;
 }
 
@@ -26,6 +28,7 @@ export const PLAN_LIMITS: Readonly<Record<Plan, PlanLimits>> = {
     retentionDays: 7,
     maxPayloadBytes: 32 * 1024,
     apiKeysPerProject: 10,
+    queuesPerProject: 50,
     alertEmailsPerOrgPerDay: 20,
   },
 };

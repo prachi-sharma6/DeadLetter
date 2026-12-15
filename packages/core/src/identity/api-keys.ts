@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import type { ApiKey, Db, PrismaClient, Project } from '@deadletter/db';
+import type { ApiKey, Db, Organization, PrismaClient, Project } from '@deadletter/db';
 import { PLAN_LIMITS, type ApiKeyScope } from '@deadletter/shared';
 import { writeAudit, type Actor } from '../audit';
 import { NotFoundError, QuotaExceededError, UnauthenticatedError } from '../errors';
@@ -127,17 +127,20 @@ export async function rotateApiKey(db: PrismaClient, actor: Actor, access: Proje
 }
 
 /**
- * Authenticate a raw API key (used by the ingestion API in Phase 3). Unknown, malformed, revoked and expired keys fail
+ * Authenticate a raw API key (the /v1 ingestion API). Unknown, malformed, revoked and expired keys fail
  * with the same 401 code family; hashes are compared in constant time. `lastUsedAt` is written at most once a minute.
  */
 export async function authenticateApiKey(
   db: Db,
   raw: string,
   now = new Date(),
-): Promise<{ key: ApiKey; project: Project }> {
+): Promise<{ key: ApiKey; project: Project; org: Pick<Organization, 'id' | 'plan'> }> {
   const match = KEY_FORMAT.exec(raw.trim());
   if (!match) throw new UnauthenticatedError('Invalid API key');
-  const found = await db.apiKey.findUnique({ where: { prefix: match[1] }, include: { project: true } });
+  const found = await db.apiKey.findUnique({
+    where: { prefix: match[1] },
+    include: { project: { include: { org: { select: { id: true, plan: true } } } } },
+  });
   const expected = Buffer.from(found?.keyHash ?? '0'.repeat(64), 'hex');
   const actual = Buffer.from(sha256Hex(raw.trim()), 'hex');
   if (!found || !timingSafeEqual(expected, actual)) throw new UnauthenticatedError('Invalid API key');
@@ -147,5 +150,6 @@ export async function authenticateApiKey(
     await db.apiKey.update({ where: { id: found.id }, data: { lastUsedAt: now } });
   }
   const { project, ...key } = found;
-  return { key, project };
+  const { org, ...projectRow } = project;
+  return { key, project: projectRow, org };
 }

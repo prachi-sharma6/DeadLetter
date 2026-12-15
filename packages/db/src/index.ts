@@ -62,13 +62,18 @@ export async function pingDb(db: PrismaClient): Promise<void> {
   await db.$queryRaw`SELECT 1`;
 }
 
-/** True for Prisma's unique-constraint violation, optionally on a specific set of columns. */
+/**
+ * True for Prisma's unique-constraint violation, optionally on a specific set of columns. Depending on the query, the
+ * pg driver adapter reports the constraint as a column list or only as the index name (`Model_colA_colB_key`); both
+ * name the columns, so a substring match covers either form.
+ */
 export function isUniqueViolation(err: unknown, fields?: string[]): boolean {
   if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') return false;
   if (!fields) return true;
-  const target = (err.meta?.target ??
-    (err.meta as { driverAdapterError?: { cause?: { constraint?: { fields?: string[] } } } })?.driverAdapterError?.cause
-      ?.constraint?.fields) as string[] | string | undefined;
+  const constraint = (
+    err.meta as { driverAdapterError?: { cause?: { constraint?: { fields?: string[]; index?: string } } } }
+  )?.driverAdapterError?.cause?.constraint;
+  const target = (err.meta?.target ?? constraint?.fields ?? constraint?.index) as string[] | string | undefined;
   const list = Array.isArray(target) ? target : typeof target === 'string' ? [target] : [];
   return fields.every((f) => list.some((t) => t.includes(f)));
 }

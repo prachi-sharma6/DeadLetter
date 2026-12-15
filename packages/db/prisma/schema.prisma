@@ -336,11 +336,12 @@ model Job {
 
 /// Kept apart from Job so list queries never load large JSON.
 model JobPayload {
-  jobId     String @id @db.Uuid
-  data      Json
-  sizeBytes Int
+  jobId     String  @id @db.Uuid
+  /// null until the payload is reported (an attempt event can arrive before the enqueue event); stored redacted
+  data      Json?
+  sizeBytes Int     @default(0)
   /// SHA-256 of the canonical JSON; detects content conflicts on re-registration
-  sha256    String
+  sha256    String?
   result    Json?
   job       Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
 }
@@ -381,9 +382,12 @@ model JobEvent {
   attemptNumber Int?
   /// user:<id>, apikey:<prefix>, worker:<id>, system
   actor         String
+  /// the client's own event id (the SDK generates one); re-sending an event with the same id is a no-op
+  clientEventId String?
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   job           Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
+  @@unique([projectId, clientEventId])
   @@index([jobId, createdAt])
   @@index([projectId, createdAt(sort: Desc)])
 }

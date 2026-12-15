@@ -15,3 +15,5 @@ export * from './identity/orgs';
 export * from './identity/invites';
 export * from './identity/projects';
 export * from './identity/api-keys';
+export * from './ingest/report';
+export * from './ingest/jobs';

@@ -71,3 +71,27 @@ export async function verify(t: TestApp, email: string) {
   const res = await request(t.app).post('/api/auth/verify-email').set('origin', ORIGIN).send({ token });
   if (res.status !== 200) throw new Error(`verify failed: ${res.status}`);
 }
+
+/**
+ * A signed-up owner with a fresh project and an API key for it. Use an app created with `email: 'disabled'` so key
+ * creation does not wait for email verification.
+ */
+export async function projectWithKey(t: TestApp, scopes: string[] = ['jobs:write', 'jobs:read']) {
+  const owner = await signedUpUser(t, 'Ingest');
+  const project = (await owner.client.post(`/api/orgs/${owner.orgId}/projects`).send({ name: 'Ingest project' })).body
+    .data as { id: string; name: string; slug: string };
+  const created = await owner.client.post(`/api/projects/${project.id}/api-keys`).send({ name: 'sdk', scopes });
+  if (created.status !== 201) throw new Error(`key creation failed: ${created.status} ${JSON.stringify(created.body)}`);
+  const key = created.body.data.key as string;
+  return {
+    owner,
+    project,
+    key,
+    keyId: created.body.data.apiKey.id as string,
+    /** A client for the public API: bearer key, no cookies, no Origin (like a server-side SDK). */
+    api: {
+      get: (path: string) => request(t.app).get(path).set('authorization', `Bearer ${key}`),
+      post: (path: string) => request(t.app).post(path).set('authorization', `Bearer ${key}`),
+    },
+  };
+}
