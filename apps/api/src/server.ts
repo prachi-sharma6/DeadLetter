@@ -54,7 +54,19 @@ void (async () => {
     // Single-service hosts (e.g. Render Free) run the worker inside this process; see docs/adr/0009.
     if (config.RUN_WORKER) {
       worker = await retryUntil(
-        () => startWorker({ db, redisUrl: config.REDIS_URL, logger, version: config.GIT_SHA }),
+        () =>
+          startWorker({
+            db,
+            redisUrl: config.REDIS_URL,
+            logger,
+            version: config.GIT_SHA,
+            engine: {
+              encryptionKey: config.APP_ENCRYPTION_KEY,
+              webhookTimeoutMs: config.WEBHOOK_TIMEOUT_MS,
+              allowPrivateNetworks: config.WEBHOOK_ALLOW_PRIVATE_NETWORKS,
+              concurrency: config.WORKER_CONCURRENCY,
+            },
+          }),
         {
           logger,
           label: 'worker start',

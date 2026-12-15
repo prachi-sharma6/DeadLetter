@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseEnv, withBuildVersion } from '@deadletter/shared';
+import { checkEngineEnv, engineEnvShape, parseEnv, withBuildVersion } from '@deadletter/shared';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
@@ -39,9 +39,13 @@ export const apiEnvSchema = z.object({
   RATE_LIMITS: z.enum(['on', 'off']).default('on'),
   /** Git commit of the running build, reported by /api/health. */
   GIT_SHA: z.string().default('dev'),
+  ...engineEnvShape,
 });
 
 export type ApiConfig = z.output<typeof apiEnvSchema>;
 
-export const loadApiConfig = (source: Record<string, string | undefined> = process.env): ApiConfig =>
-  parseEnv(apiEnvSchema, withBuildVersion(source));
+export function loadApiConfig(source: Record<string, string | undefined> = process.env): ApiConfig {
+  const config = parseEnv(apiEnvSchema, withBuildVersion(source));
+  checkEngineEnv(config);
+  return config;
+}

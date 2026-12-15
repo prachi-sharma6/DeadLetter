@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { redactText, redactValue } from '@deadletter/shared/redact';
+import { DeadLetterAgent, type AgentOptions } from './agent';
 import type { DeadLetterEvent, DeadLetterLogger, EventResult, JobErrorInfo, JobRef } from './types';
 
-export const SDK_VERSION = '1.0.0';
+export const SDK_VERSION = '1.1.0';
 export const DEFAULT_BASE_URL = 'https://deadletter.onrender.com';
 
 const SERVER_MAX_BATCH = 100;
@@ -131,7 +132,8 @@ export class DeadLetter {
   private readonly maxRetries: number;
   private readonly redactKeys: string[];
   private readonly enabled: boolean;
-  private readonly logger: DeadLetterLogger;
+  /** Where the SDK writes warnings (never keys or payloads). */
+  readonly logger: DeadLetterLogger;
   private readonly fetchImpl: typeof fetch;
 
   private buffer: DeadLetterEvent[] = [];
@@ -283,7 +285,7 @@ export class DeadLetter {
 
   /** Check the API key and connectivity. Throws DeadLetterError with the server's error code on failure. */
   async verify(): Promise<ProjectInfo> {
-    const res = await this.request('GET', '/v1/project');
+    const res = await this._request('GET', '/v1/project');
     const body = (await res.json().catch(() => null)) as {
       data?: ProjectInfo;
       error?: { code: string; message: string };
@@ -296,6 +298,16 @@ export class DeadLetter {
       );
     }
     return body.data;
+  }
+
+  /**
+   * Run DeadLetter retries and replays in this process (pull mode): handlers by job name receive the payload.
+   *
+   *   const agent = dl.agent({ handlers: { 'send-email': (payload) => sendEmail(payload) } }).start();
+   *   // on shutdown: await agent.stop(); await dl.shutdown();
+   */
+  agent(options: AgentOptions): DeadLetterAgent {
+    return new DeadLetterAgent(this, options);
   }
 
   stats(): DeadLetterStats {
@@ -364,7 +376,7 @@ export class DeadLetter {
     for (let attempt = 0; ; attempt++) {
       let res: Response | undefined;
       try {
-        res = await this.request('POST', '/v1/events/batch', body, { 'idempotency-key': idempotencyKey });
+        res = await this._request('POST', '/v1/events/batch', body, { headers: { 'idempotency-key': idempotencyKey } });
       } catch (err) {
         if (this.abort.signal.aborted) return false;
         this.logger.debug?.(`DeadLetter: request failed: ${(err as Error).message}`);
@@ -432,7 +444,13 @@ export class DeadLetter {
     }
   }
 
-  private request(method: 'GET' | 'POST', path: string, body?: string, headers: Record<string, string> = {}) {
+  /** @internal Authenticated request to the DeadLetter API (used by the agent). */
+  _request(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: string,
+    opts: { headers?: Record<string, string>; timeoutMs?: number; signal?: AbortSignal } = {},
+  ) {
     return this.fetchImpl(`${this.baseUrl}${path}`, {
       method,
       headers: {
@@ -440,10 +458,14 @@ export class DeadLetter {
         'user-agent': `deadletter-sdk-node/${SDK_VERSION}`,
         accept: 'application/json',
         ...(body ? { 'content-type': 'application/json' } : {}),
-        ...headers,
+        ...opts.headers,
       },
       body,
-      signal: AbortSignal.any([AbortSignal.timeout(this.timeoutMs), this.abort.signal]),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(opts.timeoutMs ?? this.timeoutMs),
+        this.abort.signal,
+        ...(opts.signal ? [opts.signal] : []),
+      ]),
     });
   }
 

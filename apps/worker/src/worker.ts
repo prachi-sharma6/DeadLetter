@@ -1,15 +1,55 @@
 import os from 'node:os';
-import { Queue } from 'bullmq';
+import { DelayedError, Queue, Worker, type Job } from 'bullmq';
 import { assertUtcSession, pingDb, type PrismaClient } from '@deadletter/db';
-import { BULL_PREFIX, JOBS_QUEUE, closeRedis, createRedis, type Logger } from '@deadletter/runtime';
+import {
+  ATTEMPT_TOPIC,
+  BULK_TOPIC,
+  expireCommands,
+  parseEncryptionKey,
+  pruneRetention,
+  reconcileDispatches,
+  recoverLostAttempts,
+  runBulkChunk,
+  runDispatchedAttempt,
+  type AttemptMessage,
+  type ExecutorDeps,
+} from '@deadletter/core';
+import {
+  BULL_PREFIX,
+  JOBS_QUEUE,
+  WORKER_STALE_MS,
+  WORKERS_KEY,
+  closeRedis,
+  createRedis,
+  type Logger,
+} from '@deadletter/runtime';
+import { redisConcurrencyLimiter } from './concurrency';
 import { startHeartbeat } from './heartbeat';
 import { bullPublisher, startOutboxDispatcher } from './outbox-dispatcher';
+
+/** Maintenance runs as BullMQ job schedulers on their own queue: each tick is executed by exactly one worker. */
+export const MAINTENANCE_QUEUE = 'dl-maintenance';
+export const MAINTENANCE_SCHEDULES = {
+  reconcile: 30_000,
+  commands: 15_000,
+  retention: 60 * 60_000,
+} as const;
+
+export interface EngineOptions {
+  /** APP_ENCRYPTION_KEY (base64). Without it, push-mode attempts fail with WebhookNotConfigured. */
+  encryptionKey?: string;
+  webhookTimeoutMs?: number;
+  allowPrivateNetworks?: boolean;
+  /** Queue messages handled at once by this process. */
+  concurrency?: number;
+}
 
 export interface WorkerDeps {
   db: PrismaClient;
   redisUrl: string;
   logger: Logger;
   version: string;
+  engine?: EngineOptions;
 }
 
 export interface RunningWorker {
@@ -23,28 +63,106 @@ export interface RunningWorker {
  * allow one service, inside the API process (RUN_WORKER=true). The worker owns its Redis connection because queue
  * connections must block and retry forever, unlike the API's fail-fast connection.
  *
- * Phase 1: heartbeat + outbox dispatcher. Attempt processing arrives in Phase 4.
+ * It runs: the outbox dispatcher (Postgres → BullMQ), the attempt executor (push webhooks / pull commands), bulk
+ * operations, leader-only maintenance (reconcile lost work, expire agent leases, retention) and a heartbeat.
  */
-export async function startWorker({ db, redisUrl, logger, version }: WorkerDeps): Promise<RunningWorker> {
+export async function startWorker({ db, redisUrl, logger, version, engine = {} }: WorkerDeps): Promise<RunningWorker> {
   const log = logger.child({ component: 'worker' });
   const workerId = `${os.hostname()}:${process.pid}`;
   // Check the database before opening any connection, so a failed (and retried) start never leaks Redis connections.
   await pingDb(db);
   await assertUtcSession(db);
   const redis = createRedis({ url: redisUrl, name: 'worker', logger: log, role: 'queue' });
+  const webhookTimeoutMs = engine.webhookTimeoutMs ?? 30_000;
 
-  const queue = new Queue(JOBS_QUEUE, { connection: redis, prefix: BULL_PREFIX });
+  const isWorkerAlive = async (id: string) => {
+    const score = await redis.zscore(WORKERS_KEY, id);
+    return score !== null && Number(score) > Date.now() - WORKER_STALE_MS;
+  };
+  const exec: ExecutorDeps = {
+    db,
+    workerId,
+    encryptionKey: engine.encryptionKey ? parseEncryptionKey(engine.encryptionKey) : undefined,
+    webhookTimeoutMs,
+    allowPrivateNetworks: engine.allowPrivateNetworks,
+    isWorkerAlive,
+    limiter: redisConcurrencyLimiter(redis),
+  };
+  if (!exec.encryptionKey) log.warn('APP_ENCRYPTION_KEY is not set: push-mode (webhook) attempts will fail');
+
+  const connection = { connection: redis, prefix: BULL_PREFIX };
+  const queue = new Queue(JOBS_QUEUE, connection);
   queue.on('error', (err) => log.warn({ err: err.message }, 'queue error'));
+
+  const jobs = new Worker(
+    JOBS_QUEUE,
+    async (job: Job, token?: string) => {
+      if (job.name === ATTEMPT_TOPIC) {
+        const r = await runDispatchedAttempt(exec, job.data as AttemptMessage);
+        log.debug({ ...(job.data as AttemptMessage), ...r }, 'attempt dispatch');
+        if (r.outcome === 'postponed') {
+          await job.moveToDelayed(Date.now() + r.delayMs, token);
+          throw new DelayedError(); // tells BullMQ the job was rescheduled, not failed
+        }
+        return r;
+      }
+      if (job.name === BULK_TOPIC) return runBulkChunk(db, (job.data as { bulkId: string }).bulkId);
+      log.warn({ name: job.name }, 'unknown job type; ignored');
+      return null;
+    },
+    {
+      ...connection,
+      concurrency: engine.concurrency ?? 5,
+      // A webhook may take up to its timeout; the lock must outlive it so BullMQ does not think the job stalled.
+      lockDuration: webhookTimeoutMs + 30_000,
+      maxStalledCount: 1,
+    },
+  );
+  jobs.on('failed', (job, err) => log.error({ jobName: job?.name, err: err.message }, 'queue job failed'));
+  jobs.on('error', (err) => log.warn({ err: err.message }, 'jobs worker error'));
+
+  const maintenanceQueue = new Queue(MAINTENANCE_QUEUE, connection);
+  maintenanceQueue.on('error', (err) => log.warn({ err: err.message }, 'maintenance queue error'));
+  for (const [name, every] of Object.entries(MAINTENANCE_SCHEDULES)) {
+    await maintenanceQueue.upsertJobScheduler(
+      name,
+      { every },
+      { name, opts: { removeOnComplete: 50, removeOnFail: 50 } },
+    );
+  }
+  const maintenance = new Worker(
+    MAINTENANCE_QUEUE,
+    async (job: Job) => {
+      if (job.name === 'reconcile') {
+        const redispatched = await reconcileDispatches(db);
+        const recovered = await recoverLostAttempts(db, { isWorkerAlive, webhookTimeoutMs });
+        if (redispatched || recovered) log.info({ redispatched, recovered }, 'reconciled lost work');
+        return { redispatched, recovered };
+      }
+      if (job.name === 'commands') return expireCommands(db);
+      if (job.name === 'retention') {
+        const r = await pruneRetention(db);
+        log.info(r, 'retention');
+        return r;
+      }
+      return null;
+    },
+    { ...connection, concurrency: 1 },
+  );
+  maintenance.on('error', (err) => log.warn({ err: err.message }, 'maintenance worker error'));
+
   const dispatcher = startOutboxDispatcher({ db, publisher: bullPublisher(queue), logger: log });
   const heartbeat = startHeartbeat({ redis, workerId, logger: log });
-  log.info({ workerId, version }, 'worker started');
+  log.info({ workerId, version, concurrency: engine.concurrency ?? 5 }, 'worker started');
 
   return {
     workerId,
     async stop() {
+      // Graceful drain: stop taking new work and let in-flight attempts finish (or hit their timeout).
+      await Promise.all([jobs.close(), maintenance.close()]);
       await dispatcher.stop();
       await heartbeat.stop();
-      await queue.close();
+      await Promise.all([queue.close(), maintenanceQueue.close()]);
       await closeRedis(redis);
       log.info({ workerId }, 'worker stopped');
     },

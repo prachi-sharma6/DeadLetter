@@ -12,3 +12,13 @@ export {
 } from './client';
 export { bullJobId, instrumentBullMQ, type BullJobLike, type BullWorkerLike, type InstrumentOptions } from './bullmq';
 export type * from './types';
+export {
+  DeadLetterAgent,
+  HANDED_OFF,
+  bullmqRetryHandler,
+  type AgentCommand,
+  type AgentContext,
+  type AgentHandler,
+  type AgentOptions,
+  type BullQueueLike,
+} from './agent';

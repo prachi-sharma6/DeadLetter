@@ -122,6 +122,22 @@ enum AlertChannel {
   SLACK
 }
 
+enum CommandStatus {
+  PENDING // waiting for an agent
+  LEASED // an agent took it; returns to PENDING if the lease runs out
+  DONE
+  FAILED
+  CANCELLED
+  EXPIRED // no agent finished it in time
+}
+
+enum BulkStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  CANCELLED
+}
+
 enum DeliveryStatus {
   SENT
   FAILED
@@ -244,6 +260,8 @@ model Project {
   errorGroups   ErrorGroup[]
   alertRules    AlertRule[]
   notifications Notification[]
+  commands      AgentCommand[]
+  bulkOps       BulkOperation[]
 
   @@unique([orgId, slug])
 }
@@ -284,35 +302,42 @@ model Queue {
 }
 
 model Job {
-  id               String    @id @default(uuid(7)) @db.Uuid
-  projectId        String    @db.Uuid
-  queueId          String    @db.Uuid
+  id                String          @id @default(uuid(7)) @db.Uuid
+  projectId         String          @db.Uuid
+  queueId           String          @db.Uuid
   /// the customer's own id; unique per project, makes registration idempotent
-  externalId       String
-  name             String
-  type             String
-  status           JobStatus @default(QUEUED)
-  mode             JobMode   @default(REPORTED)
+  externalId        String
+  name              String
+  type              String
+  status            JobStatus       @default(QUEUED)
+  mode              JobMode         @default(REPORTED)
   /// optimistic-concurrency counter, incremented by every update
-  version          Int       @default(0)
-  attemptCount     Int       @default(0)
-  maxAttempts      Int
-  priority         Int       @default(0)
-  metadata         Json      @default("{}")
-  errorGroupId     String?   @db.Uuid
-  lastErrorType    String?
-  lastErrorMessage String?
-  lastDurationMs   Int?
+  version           Int             @default(0)
+  attemptCount      Int             @default(0)
+  maxAttempts       Int
+  priority          Int             @default(0)
+  metadata          Json            @default("{}")
+  errorGroupId      String?         @db.Uuid
+  lastErrorType     String?
+  lastErrorMessage  String?
+  lastDurationMs    Int?
   /// when the next attempt is due (scheduled retry or delayed first run)
-  nextAttemptAt    DateTime? @db.Timestamptz(3)
-  firstStartedAt   DateTime? @db.Timestamptz(3)
-  lastStartedAt    DateTime? @db.Timestamptz(3)
-  finishedAt       DateTime? @db.Timestamptz(3)
+  nextAttemptAt     DateTime?       @db.Timestamptz(3)
+  firstStartedAt    DateTime?       @db.Timestamptz(3)
+  lastStartedAt     DateTime?       @db.Timestamptz(3)
+  finishedAt        DateTime?       @db.Timestamptz(3)
   /// enqueue -> first start, for queue-wait analytics
-  waitMs           Int?
-  replayOfId       String?   @db.Uuid
-  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+  waitMs            Int?
+  replayOfId        String?         @db.Uuid
+  /// Attempt DeadLetter dispatched and therefore owns: its failure is decided by the retry policy, not the client.
+  dispatchedAttempt Int?
+  dispatchTrigger   AttemptTrigger?
+  /// First attempt of the current DeadLetter-owned run; the policy's attempt budget counts from here.
+  runStartAttempt   Int?
+  /// Recovery operation that started the current run (manual retry or replay), completed when the run ends.
+  runRecoveryOpId   String?         @db.Uuid
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
 
   project    Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
   queue      Queue               @relation(fields: [queueId], references: [id], onDelete: Restrict)
@@ -323,6 +348,7 @@ model Job {
   attempts   JobAttempt[]
   events     JobEvent[]
   recoveries RecoveryOperation[]
+  commands   AgentCommand[]
 
   @@unique([projectId, externalId])
   @@index([projectId, createdAt(sort: Desc)])
@@ -343,7 +369,7 @@ model JobPayload {
   /// SHA-256 of the canonical JSON; detects content conflicts on re-registration
   sha256    String?
   result    Json?
-  job       Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  job       Job     @relation(fields: [jobId], references: [id], onDelete: Cascade)
 }
 
 model JobAttempt {
@@ -445,6 +471,8 @@ model RecoveryOperation {
   /// attempt this operation produced (retry) or the new job it created (replay)
   attemptNumber  Int?
   resultJobId    String?        @db.Uuid
+  bulkId         String?        @db.Uuid
+  error          String?
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   finishedAt     DateTime?      @db.Timestamptz(3)
   project        Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -452,6 +480,55 @@ model RecoveryOperation {
 
   @@unique([projectId, idempotencyKey])
   @@index([jobId])
+}
+
+/// Pull executor: work for the customer's SDK agent. One command per DeadLetter-owned attempt. Agents lease commands
+/// (long-poll); a lease that runs out returns the command to PENDING, so a disconnected agent never loses work.
+model AgentCommand {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  projectId     String        @db.Uuid
+  jobId         String        @db.Uuid
+  attemptNumber Int
+  status        CommandStatus @default(PENDING)
+  leaseOwner    String?
+  leaseUntil    DateTime?     @db.Timestamptz(3)
+  deliveries    Int           @default(0)
+  /// give up (attempt fails) if no agent has finished it by then
+  expiresAt     DateTime      @db.Timestamptz(3)
+  error         String?
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  job           Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, attemptNumber])
+  @@index([projectId, status, createdAt])
+  @@index([status, leaseUntil])
+  @@index([status, expiresAt])
+}
+
+/// A retry or cancel applied to many jobs, processed in the background in chunks with visible progress.
+model BulkOperation {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  projectId  String       @db.Uuid
+  kind       RecoveryKind
+  status     BulkStatus   @default(PENDING)
+  /// explicit job ids; empty when `filter` selects the jobs
+  jobIds     String[]     @default([])
+  filter     Json?
+  total      Int          @default(0)
+  processed  Int          @default(0)
+  succeeded  Int          @default(0)
+  skipped    Int          @default(0)
+  /// keyset cursor (last job id processed) so a crashed run resumes where it stopped
+  cursor     String?
+  actor      String
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  startedAt  DateTime?    @db.Timestamptz(3)
+  finishedAt DateTime?    @db.Timestamptz(3)
+  project    Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt(sort: Desc)])
 }
 
 // ───────────────────────────── reliability plumbing ─────────────────────────────

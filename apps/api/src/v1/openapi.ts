@@ -116,6 +116,8 @@ export function buildOpenApi(routes: V1RouteDef[], opts: { serverUrl: string; ve
     tags: [
       { name: 'Events', description: 'Report what happens to your jobs.' },
       { name: 'Jobs', description: 'Read jobs back.' },
+      { name: 'Recovery', description: 'Retry, cancel and replay jobs by your own id.' },
+      { name: 'Agent', description: 'Pull mode: your SDK agent leases work and reports back.' },
       { name: 'Project', description: 'Check your setup.' },
     ],
     paths,

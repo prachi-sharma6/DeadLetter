@@ -19,6 +19,7 @@ import {
 } from '@deadletter/shared';
 import type { IngestContext } from '@deadletter/core';
 import { parse } from '../http/registry';
+import { v1RecoveryRoutes } from './recovery-routes';
 import { v1Route, type V1Context, type V1RouteDef } from './registry';
 
 const ingestContext = (ctx: V1Context): IngestContext => ({
@@ -36,7 +37,7 @@ const REJECTION_STATUS: Record<string, number> = {
   CONCURRENT_UPDATE: 409,
 };
 
-export const v1Routes: V1RouteDef[] = [
+const v1IngestRoutes: V1RouteDef[] = [
   v1Route({
     method: 'get',
     path: '/project',
@@ -107,3 +108,5 @@ export const v1Routes: V1RouteDef[] = [
     handler: (req, ctx, deps) => getJobByExternalId(deps.db, ctx.project.id, String(req.params.externalId)),
   }),
 ];
+
+export const v1Routes: V1RouteDef[] = [...v1IngestRoutes, ...v1RecoveryRoutes];

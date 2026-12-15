@@ -2,6 +2,7 @@ import { isUniqueViolation, type Db, type Prisma, type PrismaClient } from '@dea
 import {
   INGEST_LIMITS,
   PLAN_LIMITS,
+  decideRetry,
   ingestEventSchema,
   planReport,
   redactText,
@@ -15,6 +16,14 @@ import { DomainError, QuotaExceededError } from '../errors';
 import { errorIdentity } from '../fingerprint';
 import { canonicalJson, sha256Hex, uuidv7 } from '../ids';
 import { consumeDailyJobQuota } from '../quota';
+import {
+  cancelOpenCommands,
+  endRun,
+  finishRunOperation,
+  scheduleAttempt,
+  type DispatchTrigger,
+} from '../recovery/dispatch';
+import { retryConfigFor } from '../recovery/policies';
 
 /** Who is reporting and under which limits. Built once per request from the authenticated API key. */
 export interface IngestContext {
@@ -40,6 +49,10 @@ interface LockedJob {
   firstStartedAt: Date | null;
   queueName: string;
   type: string;
+  dispatchedAttempt: number | null;
+  dispatchTrigger: DispatchTrigger | null;
+  runStartAttempt: number | null;
+  runRecoveryOpId: string | null;
 }
 
 /**
@@ -172,14 +185,19 @@ function prepare(event: IngestEvent, ctx: IngestContext): Prepared {
 async function lockJob(tx: Prisma.TransactionClient, projectId: string, externalId: string) {
   const rows = await tx.$queryRaw<LockedJob[]>`
     SELECT j."id", j."status", j."attemptCount", j."version", j."createdAt", j."firstStartedAt",
-           q."name" AS "queueName", j."type"
+           q."name" AS "queueName", j."type", j."dispatchedAttempt", j."dispatchTrigger",
+           j."runStartAttempt", j."runRecoveryOpId"
     FROM "Job" j JOIN "Queue" q ON q."id" = j."queueId"
     WHERE j."projectId" = ${projectId}::uuid AND j."externalId" = ${externalId}
     FOR UPDATE OF j`;
   return rows[0] ?? null;
 }
 
-async function queueIdFor(tx: Prisma.TransactionClient, ctx: IngestContext, name: string): Promise<string> {
+export async function queueIdFor(
+  tx: Prisma.TransactionClient,
+  ctx: Pick<IngestContext, 'projectId' | 'plan'>,
+  name: string,
+): Promise<string> {
   const existing = await tx.queue.findUnique({ where: { projectId_name: { projectId: ctx.projectId, name } } });
   if (existing) return existing.id;
   const limit = PLAN_LIMITS[ctx.plan].queuesPerProject;
@@ -265,7 +283,11 @@ async function apply(
       const out = planReport(job, { kind: 'cancelled' });
       ({ status, note } = out);
       message = event.reason ? `Cancelled: ${event.reason}` : 'Cancelled';
-      if (status !== job.status) Object.assign(update, { finishedAt: at, nextAttemptAt: null });
+      if (status !== job.status) {
+        Object.assign(update, { finishedAt: at, nextAttemptAt: null, ...endRun });
+        await cancelOpenCommands(tx, job.id);
+        await finishRunOperation(tx, job.runRecoveryOpId, 'CANCELLED');
+      }
       break;
     }
     case 'job.log': {
@@ -279,13 +301,31 @@ async function apply(
         where: { jobId_attemptNumber: { jobId: job.id, attemptNumber } },
         select: { status: true, startedAt: true },
       });
+      // An attempt DeadLetter dispatched is owned by DeadLetter: the project's retry policy decides what follows a
+      // failure, whatever the executor says. Attempts the customer's runtime started on its own stay its decision.
+      const owned = job.dispatchedAttempt === attemptNumber;
+      let ev: AttemptEvent = event;
+      let retryAt: Date | null = null;
+      if (owned && event.type === 'job.failed') {
+        const { config, policyName } = await retryConfigFor(tx, ctx.projectId, job);
+        const budgetAttempt = attemptNumber - (job.runStartAttempt ?? attemptNumber) + 1;
+        const d = decideRetry(budgetAttempt, event.error.type, config, { clientSaysRetryable: event.retryable });
+        retryAt = d.retry ? new Date(Date.now() + d.delayMs) : null;
+        ev = {
+          ...event,
+          willRetry: d.retry,
+          retryable: d.retry ? undefined : d.outcome === 'FAILED' ? false : undefined,
+          nextAttemptAt: retryAt?.toISOString(),
+        };
+        eventData.retryDecision = { policy: policyName, reason: d.reason, ...(d.retry ? { delayMs: d.delayMs } : {}) };
+      }
       const out = planReport(
         job,
-        event.type === 'job.started'
+        ev.type === 'job.started'
           ? { kind: 'started', attempt: attemptNumber }
-          : event.type === 'job.succeeded'
+          : ev.type === 'job.succeeded'
             ? { kind: 'succeeded', attempt: attemptNumber }
-            : { kind: 'failed', attempt: attemptNumber, willRetry: event.willRetry, retryable: event.retryable },
+            : { kind: 'failed', attempt: attemptNumber, willRetry: ev.willRetry, retryable: ev.retryable },
         row?.status ?? null,
       );
       ({ status, note } = out);
@@ -298,7 +338,40 @@ async function apply(
           data: { status: 'ABANDONED', finishedAt: at },
         });
       }
-      message = await recordAttempt(tx, ctx, event, job, at, row, out.recordAttempt, current, update, eventData);
+      const attemptMeta = owned
+        ? { trigger: job.dispatchTrigger ?? 'AUTO_RETRY', recoveryOpId: job.runRecoveryOpId }
+        : { trigger: attemptNumber === 1 ? ('INITIAL' as const) : ('AUTO_RETRY' as const), recoveryOpId: null };
+      message = await recordAttempt(
+        tx,
+        ctx,
+        ev,
+        job,
+        at,
+        row,
+        out.recordAttempt,
+        current,
+        update,
+        eventData,
+        attemptMeta,
+      );
+      if (owned && current && ev.type !== 'job.started') {
+        if (retryAt) {
+          Object.assign(
+            update,
+            await scheduleAttempt(tx, {
+              jobId: job.id,
+              attemptNumber: attemptNumber + 1,
+              trigger: 'AUTO_RETRY',
+              at: retryAt,
+            }),
+          );
+        } else {
+          Object.assign(update, endRun);
+          await (ev.type === 'job.failed'
+            ? finishRunOperation(tx, job.runRecoveryOpId, 'FAILED', `${ev.error.type}: ${ev.error.message}`)
+            : finishRunOperation(tx, job.runRecoveryOpId, 'SUCCEEDED'));
+        }
+      }
       if (event.type === 'job.succeeded' && out.recordAttempt && p.result !== undefined) {
         await tx.jobPayload.upsert({
           where: { jobId: job.id },
@@ -369,15 +442,16 @@ async function recordAttempt(
   current: boolean,
   update: Prisma.JobUpdateManyMutationInput,
   eventData: Record<string, unknown>,
+  meta: { trigger: DispatchTrigger; recoveryOpId: string | null },
 ): Promise<string> {
   const n = event.attempt;
-  const trigger = n === 1 ? 'INITIAL' : 'AUTO_RETRY';
+  const { trigger, recoveryOpId } = meta;
   const key = { jobId_attemptNumber: { jobId: job.id, attemptNumber: n } };
 
   if (event.type === 'job.started') {
     if (write && !row) {
       await tx.jobAttempt.create({
-        data: { jobId: job.id, attemptNumber: n, trigger, startedAt: at, workerId: event.workerId },
+        data: { jobId: job.id, attemptNumber: n, trigger, recoveryOpId, startedAt: at, workerId: event.workerId },
       });
     }
     if (current) {
@@ -399,7 +473,7 @@ async function recordAttempt(
       const data = { status: 'SUCCEEDED' as const, finishedAt: at, durationMs };
       await tx.jobAttempt.upsert({
         where: key,
-        create: { jobId: job.id, attemptNumber: n, trigger, startedAt, ...data },
+        create: { jobId: job.id, attemptNumber: n, trigger, recoveryOpId, startedAt, ...data },
         update: data,
       });
     }
@@ -437,7 +511,7 @@ async function recordAttempt(
     };
     await tx.jobAttempt.upsert({
       where: key,
-      create: { jobId: job.id, attemptNumber: n, trigger, startedAt, ...data },
+      create: { jobId: job.id, attemptNumber: n, trigger, recoveryOpId, startedAt, ...data },
       update: data,
     });
   }
@@ -477,3 +551,11 @@ async function upsertErrorGroup(
 }
 
 const clampInt = (n: number) => Math.max(0, Math.min(Math.round(n), 2_147_483_647));
+
+/**
+ * Apply an already-validated event inside the caller's transaction. The worker uses this to claim an attempt and
+ * record its start atomically with its own checks.
+ */
+export async function applyEventInTx(tx: Prisma.TransactionClient, ctx: IngestContext, event: IngestEvent) {
+  return apply(tx, ctx, event, prepare(event, ctx));
+}
