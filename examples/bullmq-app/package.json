@@ -8,7 +8,7 @@
     "start": "node --env-file-if-exists=.env index.js"
   },
   "dependencies": {
-    "@deadletter/sdk": "1.0.0",
+    "@deadletter/sdk": "^1.0.0",
     "bullmq": "5.81.5"
   }
 }

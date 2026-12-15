@@ -17,3 +17,4 @@ Status is `accepted` unless marked otherwise. Supersede an ADR with a new one ra
 | 0010 | [Data model and consistency rules](0010-data-model.md)                      |
 | 0011 | [Authentication, sessions and tenant isolation](0011-auth-and-tenancy.md)   |
 | 0012 | [Public ingestion API and SDK](0012-ingestion-api-and-sdk.md)               |
+| 0013 | [Recovery engine](0013-recovery-engine.md)                                  |

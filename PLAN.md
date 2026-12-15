@@ -1,6 +1,6 @@
 # DeadLetter: production plan
 
-Status: **approved**. Phases 0–3 done and deployed (https://deadletter.onrender.com); Phase 4 next.
+Status: **approved**. Phases 0–4 done and deployed (https://deadletter.onrender.com); Phase 5 next.
 Date: 2026-11-21. Free-tier facts below were checked on this date and change often; each phase that depends on one re-checks it.
 
 ---
@@ -153,6 +153,7 @@ Size key: **S** ≈ 1–2 working sessions, **M** ≈ 3–5, **L** ≈ 6+. Each 
 - Pull executor: command queue per project, lease and acknowledgement, timeouts return the command; SDK 1.1 adds `dl.agent.start({ handlers })` (moved from Phase 3).
 - Leader-only repeatable jobs: outbox dispatch, reconciliation, retention, rollups, alert evaluation.
 - **Exit:** queue test suite green in CI, covering crash mid-job, Redis flush, double-click retry, concurrent workers, worker restart with delayed retries, and pull-agent disconnect.
+- **Done 2026-12-15** ([ADR 0013](docs/adr/0013-recovery-engine.md)). Also shipped: `POST /v1/jobs` (jobs DeadLetter runs itself), job list/detail and queue pause/concurrency APIs for the Phase 5 dashboard, SDK 1.1 (`dl.agent`, `bullmqRetryHandler`, `verifyWebhook`). Rollups and alert evaluation stay in Phase 6; the scheduler they will run on is in place.
 
 ### Phase 5: Dashboard (L)
 

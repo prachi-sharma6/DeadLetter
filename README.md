@@ -2,8 +2,8 @@
 
 Monitor, inspect, debug, retry and recover failed background jobs.
 
-> **Status: Phases 0–3 done** (accounts, teams, projects, API keys, the public ingestion API and the SDK). Live at
-> https://deadletter.onrender.com. Next: the recovery engine (Phase 4). See [PLAN.md](PLAN.md).
+> **Status: Phases 0–4 done** (accounts, teams, API keys, ingestion API and SDK, and the recovery engine). Live at
+> https://deadletter.onrender.com. Next: the dashboard (Phase 5). See [PLAN.md](PLAN.md).
 
 ## Repository layout
 

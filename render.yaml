@@ -17,8 +17,10 @@ services:
         value: info
       - key: TRUST_PROXY # chain is client → Cloudflare → Render (10.x) → app (measured); see apps/api/src/http/trusted-proxies.ts
         value: cloudflare
-      - key: DATABASE_POOL_MAX
-        value: '3'
+      - key: DATABASE_POOL_MAX # API + in-process worker share it; Supabase's free session pooler allows 15
+        value: '5'
+      - key: WORKER_CONCURRENCY # queue messages handled at once by the in-process worker
+        value: '2'
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL
@@ -26,4 +28,6 @@ services:
       - key: APP_ORIGIN
         sync: false
       - key: DATABASE_CA_CERT # Supabase CA certificate (public); enables verified TLS
+        sync: false
+      - key: APP_ENCRYPTION_KEY # 32 random bytes, base64: encrypts webhook secrets (docs/deploy/render.md)
         sync: false

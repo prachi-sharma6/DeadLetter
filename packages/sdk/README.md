@@ -81,6 +81,81 @@ dl.report({
 Event types: `job.enqueued`, `job.started`, `job.succeeded`, `job.failed`, `job.cancelled`, `job.log`. The full
 schema is in the [API reference](https://deadletter.onrender.com/docs/api).
 
+## Recovering jobs: retry and replay
+
+DeadLetter can run a failed job again from the dashboard or the API.
+
+- **Retry** runs a FAILED or DEAD_LETTER job once more, and the project's retry policy then decides any automatic
+  retries.
+- **Replay** runs a finished job again as a new job, optionally with a corrected payload.
+
+The job has to run somewhere. Choose a mode per project (Project settings → Recovery):
+
+### Pull mode (default): the agent runs it in your process
+
+No webhook and no open port: the agent long-polls DeadLetter for work.
+
+```js
+const agent = dl
+  .agent({
+    handlers: {
+      'send-welcome': async (payload, ctx) => sendWelcome(payload), // by job name
+      '*': bullmqRetryHandler(emailQueue), // everything else: retry the original BullMQ job in place
+    },
+  })
+  .start();
+
+// on shutdown
+await agent.stop();
+await dl.shutdown();
+```
+
+- **Handlers** get the stored payload. Redacted fields arrive as `"[REDACTED]"`, so keep secrets out of job payloads.
+- **`ctx` gives you** `attempt`, `trigger` (`MANUAL_RETRY`, `REPLAY`, `AUTO_RETRY` or `INITIAL`), `log()`, and a
+  `signal` that aborts if the lease is lost.
+- **`bullmqRetryHandler(queue, fallback?)`** calls `job.retry()` on the original BullMQ job, so your normal processor
+  runs it and `instrumentBullMQ` reports it. If the job is no longer in Redis, the optional `fallback` handler runs
+  instead.
+- **If the agent crashes**, its lease runs out after 60 s and another agent picks the command up. After 3 lost
+  deliveries the attempt fails as `AgentLost`, and the retry policy decides what happens next.
+
+### Push mode: DeadLetter calls your webhook
+
+Set a public `https` webhook URL and create a signing secret in project settings. Each attempt is a signed `POST`.
+
+```js
+import express from 'express';
+import { verifyWebhook } from '@deadletter/sdk';
+
+app.post('/deadletter', express.raw({ type: 'application/json' }), async (req, res) => {
+  if (!verifyWebhook(process.env.DEADLETTER_WEBHOOK_SECRET, req.headers, req.body.toString())) {
+    return res.sendStatus(401);
+  }
+  const delivery = JSON.parse(req.body.toString()); // { deliveryId, attempt, trigger, job, payload, metadata }
+  await runJob(delivery.job.name, delivery.payload);
+  res.json({ ok: true }); // 2xx = success (a JSON body is stored as the result)
+});
+```
+
+How DeadLetter reads your webhook's response:
+
+| Response                              | Outcome                               |
+| ------------------------------------- | ------------------------------------- |
+| 2xx                                   | Success                               |
+| 408, 409, 425, 429, 5xx, or a timeout | Failure that the retry policy retries |
+| Any other 4xx                         | Permanent failure (FAILED)            |
+
+Use `deliveryId` (also sent as the `Idempotency-Key` header) to ignore a repeated delivery.
+
+### From code
+
+With a key that has the `recover` permission:
+
+- `POST /v1/jobs/:id/retry`, `/cancel` and `/replay` act on jobs by your own id.
+- `POST /v1/jobs` submits a job for DeadLetter to run through your agent or webhook.
+
+See the [API reference](https://deadletter.onrender.com/docs/api).
+
 ## Options
 
 | Option            | Default                               | Meaning                                                                                                       |
@@ -116,5 +191,4 @@ console.log(info.project.name, info.limits.jobsToday, '/', info.limits.jobsPerDa
 | One event invalid or over quota  | The rest of the batch is accepted; the rejection is logged (at most once a minute per reason) |
 | Process exits                    | `shutdown()` (or the automatic exit flush) sends what is left, waiting at most 10 s           |
 
-Recovering jobs from the dashboard (retry and replay inside your own process) arrives in SDK 1.1. See the
-[changelog](./CHANGELOG.md).
+See the [changelog](./CHANGELOG.md) for what changed in each version.

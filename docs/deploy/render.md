@@ -45,6 +45,10 @@ issues, commits or screenshots.
    - `DATABASE_CA_CERT`: the whole certificate text from step 1.4
    - `REDIS_URL`: the URL from step 2.2
    - `APP_ORIGIN`: `https://deadletter.onrender.com` (corrected in step 3.5 if Render picks a different URL)
+   - `APP_ENCRYPTION_KEY`: 32 random bytes in base64, which encrypt webhook secrets. Generate it on your own computer
+     and paste it only into Render:
+     `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Keep a copy in your password
+     manager. Without it, push mode (webhooks) is unavailable; pull mode works.
 4. **Apply.** The first Docker build takes a few minutes.
 5. Open the service; if its URL differs from what you entered, update `APP_ORIGIN` under **Environment** (no trailing
    slash) and save.

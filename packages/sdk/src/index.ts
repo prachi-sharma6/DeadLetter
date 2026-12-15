@@ -22,3 +22,4 @@ export {
   type AgentOptions,
   type BullQueueLike,
 } from './agent';
+export { verifyWebhook, type WebhookDelivery } from './webhook';

@@ -16,12 +16,15 @@ export const uniqueEmail = (tag = 'user') => `${tag}-${Date.now().toString(36)}-
  * The real app wired to the test database and Redis. Email goes to an in-memory mailer (or is disabled) so tests can
  * follow verification and invitation links.
  */
-export async function createTestApp(opts: { rateLimits?: 'on' | 'off'; email?: 'memory' | 'disabled' } = {}) {
+export async function createTestApp(
+  opts: { rateLimits?: 'on' | 'off'; email?: 'memory' | 'disabled'; env?: Record<string, string> } = {},
+) {
   const config = loadApiConfig({
     ...process.env,
     LOG_LEVEL: 'silent',
     APP_ORIGIN: ORIGIN,
     RATE_LIMITS: opts.rateLimits ?? 'off',
+    ...opts.env,
   });
   const logger = createLogger({ service: 'api-test', level: 'silent' });
   const db = createDb({ url: config.DATABASE_URL, poolMax: 5 });

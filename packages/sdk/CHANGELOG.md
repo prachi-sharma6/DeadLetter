@@ -3,6 +3,16 @@
 All notable changes to `@deadletter/sdk` are documented here. The package follows
 [Semantic Versioning](https://semver.org/): breaking changes only in a new major version.
 
+## 1.1.0 (unreleased)
+
+Recovery: run DeadLetter retries and replays in your own process.
+
+- `dl.agent({ handlers })` (pull mode) long-polls for work, runs the handler for the job's name, and reports the
+  attempt. It renews its lease while running, so a crashed agent's work goes to another agent.
+- `bullmqRetryHandler(queue, fallback?)` retries the original BullMQ job in place. Returning `HANDED_OFF` lets your
+  own handlers do the same with other queues.
+- `verifyWebhook(secret, headers, rawBody)` checks the signature and freshness of push-mode webhook deliveries.
+
 ## 1.0.0 (unreleased)
 
 First release.
