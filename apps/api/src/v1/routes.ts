@@ -60,6 +60,7 @@ const v1IngestRoutes: V1RouteDef[] = [
     method: 'post',
     path: '/events',
     scope: 'jobs:write',
+    ingest: true,
     tag: 'Events',
     summary: 'Report one job event',
     description:
@@ -82,6 +83,7 @@ const v1IngestRoutes: V1RouteDef[] = [
     method: 'post',
     path: '/events/batch',
     scope: 'jobs:write',
+    ingest: true,
     tag: 'Events',
     summary: 'Report up to 100 job events',
     description:

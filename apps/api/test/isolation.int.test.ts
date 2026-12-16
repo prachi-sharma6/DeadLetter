@@ -18,6 +18,8 @@ async function setup(t: TestApp) {
   const b = await signedUpUser(t, 'Bob');
   await verify(t, b.email);
   const v = await signedUpUser(t, 'Victor');
+  const m = await signedUpUser(t, 'Mia');
+  const ad = await signedUpUser(t, 'Adam');
 
   const projA = (await a.client.post(`/api/orgs/${a.orgId}/projects`).send({ name: 'Victim project' })).body.data;
   const keyA = (await a.client.post(`/api/projects/${projA.id}/api-keys`).send({ name: 'victim key' })).body.data;
@@ -26,6 +28,12 @@ async function setup(t: TestApp) {
   ).body.data;
   const viewerMembership = await t.db.membership.create({
     data: { orgId: a.orgId, userId: v.user.id, role: 'VIEWER' },
+  });
+  await t.db.membership.createMany({
+    data: [
+      { orgId: a.orgId, userId: m.user.id, role: 'MEMBER' },
+      { orgId: a.orgId, userId: ad.user.id, role: 'ADMIN' },
+    ],
   });
 
   // Recovery objects in the victim project: a failed job, a retry policy, a bulk operation and its default queue.
@@ -80,6 +88,8 @@ async function setup(t: TestApp) {
     a,
     b,
     v,
+    m,
+    ad,
     victim: {
       orgId: a.orgId,
       projectId: projA.id,
@@ -188,6 +198,25 @@ describe('viewers are refused every action above their role (403)', () => {
     const res = await call(ctx.v.client, r, fill(r.path, ctx.victim));
     expect(res.status, JSON.stringify(res.body)).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+// The rest of the role ladder: VIEWER < MEMBER < ADMIN < OWNER. Each role is refused every route above it.
+describe('members are refused every admin and owner action (403)', () => {
+  const aboveMember = tenantRoutes.filter((r) => r.role === 'ADMIN' || r.role === 'OWNER');
+  it.each(aboveMember.map((r) => [label(r), r] as const))('%s', async (_name, r) => {
+    const res = await call(ctx.m.client, r, fill(r.path, ctx.victim));
+    expect(res.status, JSON.stringify(res.body)).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('admins are refused every owner-only action (403)', () => {
+  const ownerOnly = tenantRoutes.filter((r) => r.role === 'OWNER');
+  it('there are owner-only routes to test', () => expect(ownerOnly.length).toBeGreaterThan(0));
+  it.each(ownerOnly.map((r) => [label(r), r] as const))('%s', async (_name, r) => {
+    const res = await call(ctx.ad.client, r, fill(r.path, ctx.victim));
+    expect(res.status, JSON.stringify(res.body)).toBe(403);
   });
 });
 

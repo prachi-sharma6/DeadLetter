@@ -57,6 +57,8 @@ jobs:
         run: npm run test:coverage
       - name: Integration tests (Postgres + Redis)
         run: npm run test:integration
+      - name: Chaos checks (kill a worker mid-job, cut Redis, cut Postgres; nothing lost)
+        run: npm run test:chaos
       - name: Dashboard query benchmark (100k jobs, every query under 300 ms p95)
         run: npm run bench
       - name: Build
@@ -103,3 +105,19 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run audit:prod
+
+  secrets:
+    name: Secrets scan (gitleaks, full history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (pinned version and checksum)
+        run: |
+          curl -fsSL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
+          tar -xzf gitleaks.tgz gitleaks && rm gitleaks.tgz
+      - name: Scan every commit
+        run: ./gitleaks git --redact --verbose --exit-code 1 .

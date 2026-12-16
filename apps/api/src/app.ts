@@ -18,6 +18,7 @@ import { mountApiDocs } from './v1/docs';
 import { buildOpenApi } from './v1/openapi';
 import { buildV1Router } from './v1/registry';
 import { v1Routes } from './v1/routes';
+import { ingestGate } from './http/load-shed';
 
 /** Version of the public /v1 API contract (OpenAPI info.version). */
 export const API_VERSION = '1.0.0';
@@ -47,6 +48,32 @@ async function check(fn: () => Promise<unknown>): Promise<{ ok: boolean; latency
   }
 }
 
+/**
+ * PostgreSQL cannot store the NUL character (U+0000) in text or JSON, so a stray one in a log line or payload would
+ * fail the whole write. It carries no meaning in any field we store: drop it from every string and key while parsing.
+ */
+function stripNul(this: unknown, _key: string, value: unknown): unknown {
+  if (typeof value === 'string') return value.includes('\u0000') ? value.replaceAll('\u0000', '') : value;
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const k of Object.keys(value)) {
+      if (!k.includes('\u0000')) continue;
+      const o = value as Record<string, unknown>;
+      o[k.replaceAll('\u0000', '')] = o[k];
+      delete o[k];
+    }
+  }
+  return value;
+}
+
+const PERMISSIONS_POLICY =
+  'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), ' +
+  'interest-cohort=(), browsing-topics=()';
+
+const noStore: RequestHandler = (_req, res, next) => {
+  res.setHeader('cache-control', 'no-store');
+  next();
+};
+
 export function createApp(deps: AppDeps) {
   const { config, logger, db, redis } = deps;
   const app = express();
@@ -60,6 +87,14 @@ export function createApp(deps: AppDeps) {
     next();
   };
   app.use(requestId);
+  // A NUL character (%00) never belongs in a URL, and PostgreSQL would fail on it if it reached a query.
+  app.use((req, _res, next) => {
+    next(
+      /%00/i.test(req.url)
+        ? new HttpError(400, 'BAD_REQUEST', 'URLs must not contain NUL characters (%00)')
+        : undefined,
+    );
+  });
   app.use(
     pinoHttp({
       logger,
@@ -83,7 +118,9 @@ export function createApp(deps: AppDeps) {
         directives: {
           defaultSrc: ["'self'"],
           scriptSrc: ["'self'"],
-          styleSrc: ["'self'", "'unsafe-inline'"],
+          // Stylesheets are files; React and Swagger UI set inline styles through the DOM, which CSP allows.
+          styleSrc: ["'self'"],
+          fontSrc: ["'self'", 'data:'],
           imgSrc: ["'self'", 'data:'],
           connectSrc: ["'self'"],
           frameAncestors: ["'none'"],
@@ -94,10 +131,25 @@ export function createApp(deps: AppDeps) {
         },
       },
       strictTransportSecurity: config.NODE_ENV === 'production',
+      xFrameOptions: { action: 'deny' },
     }),
   );
+  // Features the app never uses stay off, even if a dependency or injected script asks for them.
+  app.use((_req, res, next) => {
+    res.setHeader('permissions-policy', PERMISSIONS_POLICY);
+    next();
+  });
   app.use(compression());
-  app.use(express.json({ limit: '1mb' }));
+  // Load shedding for event reporting (see http/load-shed.ts), applied by the v1 router after authentication.
+  const gate = ingestGate({
+    concurrency: config.INGEST_CONCURRENCY ?? Math.max(1, config.DATABASE_POOL_MAX - 2),
+    maxWaiting: 20,
+    maxWaitMs: 5_000,
+    retryAfterSeconds: 5,
+    busyError: () => new HttpError(503, 'BUSY', 'The server is busy; send these events again in a few seconds'),
+  });
+
+  app.use(express.json({ limit: '1mb', reviver: stripNul }));
 
   // Liveness: the process is up. Never touches dependencies, so a flaky Redis can't trigger restart loops.
   app.get('/api/health/live', (_req, res) => {
@@ -131,6 +183,8 @@ export function createApp(deps: AppDeps) {
   deps.hub ??= new ChangeHub(redis, logger);
   const notFound: RequestHandler = (req, _res, next) =>
     next(new HttpError(404, 'NOT_FOUND', `No route for ${req.method} ${req.baseUrl}${req.path}`));
+  // Account and job data must never sit in a browser or proxy cache (a download route may override this).
+  app.use(['/api', '/v1'], noStore);
   app.use('/api', buildRouter(routes, deps, limiter));
   app.use('/api', notFound);
 
@@ -140,7 +194,7 @@ export function createApp(deps: AppDeps) {
     res.setHeader('cache-control', 'public, max-age=300');
     res.json(openApi);
   });
-  app.use('/v1', buildV1Router(v1Routes, deps, limiter));
+  app.use('/v1', buildV1Router(v1Routes, deps, limiter, gate));
   app.use('/v1', notFound);
   mountApiDocs(app);
 

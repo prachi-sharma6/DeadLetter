@@ -64,7 +64,14 @@ interface LockedJob {
  * concurrent reports for the same job are serialized and a rejected event never affects the others in a batch.
  * Re-sent events (same `id`) are detected and answered as duplicates without changing anything.
  */
-export async function ingestEvent(db: PrismaClient, ctx: IngestContext, raw: unknown, index = 0): Promise<EventResult> {
+export async function ingestEvent(
+  db: PrismaClient,
+  ctx: IngestContext,
+  raw: unknown,
+  index = 0,
+  /** Batch callers look every event id up in one query first: the event's id, if any, is then known to be new. */
+  idKnownNew = false,
+): Promise<EventResult> {
   const parsed = ingestEventSchema.safeParse(raw);
   const rawId = (raw as { id?: unknown } | null)?.id;
   const id = typeof rawId === 'string' ? rawId : undefined;
@@ -81,7 +88,7 @@ export async function ingestEvent(db: PrismaClient, ctx: IngestContext, raw: unk
   const event = parsed.data;
 
   try {
-    if (event.id) {
+    if (event.id && !idKnownNew) {
       const dup = await findDuplicate(db, ctx.projectId, event.id);
       if (dup) return dup(index);
     }
@@ -111,8 +118,31 @@ export interface BatchResult {
 
 /** Apply events in order (order matters for events about the same job). */
 export async function ingestBatch(db: PrismaClient, ctx: IngestContext, events: unknown[]): Promise<BatchResult> {
+  // One query finds every event that was already applied, instead of one lookup per event.
+  const ids = [
+    ...new Set(
+      events.map((e) => (e as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === 'string'),
+    ),
+  ];
+  const applied = new Set(
+    ids.length
+      ? (
+          await db.jobEvent.findMany({
+            where: { projectId: ctx.projectId, clientEventId: { in: ids } },
+            select: { clientEventId: true },
+          })
+        ).map((r) => r.clientEventId)
+      : [],
+  );
+  const seen = new Set<string>();
   const results: EventResult[] = [];
-  for (const [i, e] of events.entries()) results.push(await ingestEvent(db, ctx, e, i));
+  for (const [i, e] of events.entries()) {
+    const id = (e as { id?: unknown } | null)?.id;
+    // New only if not stored before and not earlier in this batch (repeats are looked up after the first is applied).
+    const knownNew = typeof id === 'string' && !applied.has(id) && !seen.has(id);
+    if (typeof id === 'string') seen.add(id);
+    results.push(await ingestEvent(db, ctx, e, i, knownNew));
+  }
   return {
     accepted: results.filter((r) => r.status === 'accepted').length,
     duplicates: results.filter((r) => r.status === 'duplicate').length,

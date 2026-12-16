@@ -6,3 +6,6 @@ package-lock.json
 _prototype
 packages/db/prisma/migrations
 packages/db/src/generated
+
+# Claude Code worktrees (full copies of the repo)
+.claude/worktrees/

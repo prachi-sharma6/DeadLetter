@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { DelayedError, Queue, Worker, type Job } from 'bullmq';
 import { assertUtcSession, pingDb, type PrismaClient } from '@deadletter/db';
+import { PLAN_LIMITS } from '@deadletter/shared';
 import {
   ALERT_TOPIC,
   ATTEMPT_TOPIC,
@@ -54,6 +55,8 @@ export interface EngineOptions {
   mailer?: Mailer;
   /** Public origin of the dashboard, for links in alerts. */
   appOrigin?: string;
+  /** Database size budget in MB (STORAGE_BUDGET_MB); retention shortens as the database approaches it. */
+  storageBudgetMb?: number;
 }
 
 export interface WorkerDeps {
@@ -173,8 +176,10 @@ export async function startWorker({ db, redisUrl, logger, version, engine = {} }
         return { fired };
       }
       if (job.name === 'retention') {
-        const r = await pruneRetention(db);
-        log.info(r, 'retention');
+        const r = await pruneRetention(db, new Date(), { storageBudgetMb: engine.storageBudgetMb });
+        if (r.retentionDays < PLAN_LIMITS.FREE.retentionDays) {
+          log.warn(r, 'database near its size budget: finished jobs are kept for a shorter time');
+        } else log.info(r, 'retention');
         return r;
       }
       return null;

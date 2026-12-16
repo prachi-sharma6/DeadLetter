@@ -25,9 +25,10 @@
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run",
+    "test": "vitest run --project unit --project integration",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:chaos": "vitest run --project chaos",
     "test:coverage": "vitest run --project unit --coverage",
     "db:generate": "npm run generate -w @deadletter/db",
     "audit:prod": "npm audit --omit=dev --audit-level=high",
@@ -35,7 +36,9 @@
     "db:deploy": "npm run migrate:deploy -w @deadletter/db",
     "db:migrate:test": "npm run migrate:test -w @deadletter/db",
     "build:sdk": "npm run build -w @deadletter/sdk",
-    "bench": "tsx packages/core/bench/dashboard.ts"
+    "bench": "tsx packages/core/bench/dashboard.ts",
+    "load": "tsx apps/api/bench/load.ts",
+    "bench:storage": "tsx packages/core/bench/storage.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "20.5.3",
@@ -47,6 +50,7 @@
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-react-hooks": "7.1.1",
+    "fast-check": "4.11.0",
     "globals": "17.14.0",
     "husky": "9.1.7",
     "lint-staged": "16.4.0",

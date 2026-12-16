@@ -11,6 +11,8 @@ export const apiEnvSchema = z.object({
   DATABASE_URL: z.url().refine((u) => /^postgres(ql)?:\/\//.test(u), 'must be a postgresql:// URL'),
   /** Connections per process. Free Postgres tiers allow few; API + worker together must stay under the limit. */
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
+  /** Ingestion requests processed at once; more wait briefly, then get 503 + Retry-After. Default: pool size - 2. */
+  INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(50).optional(),
   /** Optional PEM of the database provider's CA (Supabase); enables verified TLS. Public data, not a secret. */
   DATABASE_CA_CERT: z.string().includes('BEGIN CERTIFICATE', { message: 'must be a PEM certificate' }).optional(),
   REDIS_URL: z.url().refine((u) => /^rediss?:\/\//.test(u), 'must be a redis:// or rediss:// URL'),

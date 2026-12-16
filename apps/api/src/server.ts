@@ -67,6 +67,7 @@ void (async () => {
               concurrency: config.WORKER_CONCURRENCY,
               mailer: identity.mailer,
               appOrigin: config.APP_ORIGIN,
+              storageBudgetMb: config.STORAGE_BUDGET_MB,
             },
           }),
         {

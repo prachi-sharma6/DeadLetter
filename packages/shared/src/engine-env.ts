@@ -18,6 +18,8 @@ export const engineEnvShape = {
     .default(false),
   /** Queue messages one worker process handles at once. */
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+  /** Database size budget (MB). Free Supabase: 500. Retention of finished jobs shortens as the database nears it. */
+  STORAGE_BUDGET_MB: z.coerce.number().int().min(50).max(1_000_000).default(500),
 };
 
 /** Refuse dangerous combinations, e.g. private-network webhooks in production (an SSRF hole). */

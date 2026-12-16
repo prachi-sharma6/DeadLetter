@@ -22,6 +22,7 @@ const worker = await startWorker({
     concurrency: config.WORKER_CONCURRENCY,
     mailer: config.RESEND_API_KEY ? new ResendMailer(config.RESEND_API_KEY, config.EMAIL_FROM) : new DisabledMailer(),
     appOrigin: config.APP_ORIGIN,
+    storageBudgetMb: config.STORAGE_BUDGET_MB,
   },
 });
 

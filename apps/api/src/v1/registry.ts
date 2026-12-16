@@ -27,6 +27,8 @@ export interface V1RouteDef {
   path: string;
   /** Permission the key needs; null = any valid key. */
   scope: ApiKeyScope | null;
+  /** Event reporting: runs behind the load-shedding gate (503 + Retry-After when the server is saturated). */
+  ingest?: boolean;
   summary: string;
   description?: string;
   tag: string;
@@ -97,7 +99,12 @@ async function enforce(
   throw new DomainError('RATE_LIMITED', 429, opts.message);
 }
 
-export function buildV1Router(routes: V1RouteDef[], deps: AppDeps, limiter: RateLimiter): Router {
+export function buildV1Router(
+  routes: V1RouteDef[],
+  deps: AppDeps,
+  limiter: RateLimiter,
+  ingestGate?: RequestHandler,
+): Router {
   const router = Router();
 
   // Per-IP limit before authentication, so invalid keys cannot be tried at unlimited speed.
@@ -139,6 +146,8 @@ export function buildV1Router(routes: V1RouteDef[], deps: AppDeps, limiter: Rate
         ),
       );
     }
+    // After authentication, so requests with bad keys cannot take the slots.
+    if (def.ingest && ingestGate) chain.push(ingestGate);
     chain.push(async (req: Request, res: Response, next: NextFunction) => {
       const ctx = req.v1!;
       const status = def.status ?? 200;

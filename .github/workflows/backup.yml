@@ -1,0 +1,90 @@
+name: Backup and restore drill
+
+# Nightly encrypted backup of the production database, kept 30 days as a workflow artifact, followed by a restore
+# drill that restores it into a throwaway Postgres and verifies every table (docs/runbooks/backup-and-restore.md).
+# Secrets (Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL  the Supabase Session pooler connection string (same as DATABASE_URL on Render)
+#   BACKUP_PASSPHRASE    a long random passphrase; keep a copy in your password manager, or the backups are useless
+#   DATABASE_CA_CERT     optional: the Supabase CA certificate (PEM), to verify the server certificate
+on:
+  schedule:
+    - cron: '17 2 * * *' # 02:17 UTC every night
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Encrypted backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      name: ${{ steps.dump.outputs.name }}
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      DATABASE_CA_CERT: ${{ secrets.DATABASE_CA_CERT }}
+    steps:
+      - name: Check that backups are set up
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Add the BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets (docs/runbooks/backup-and-restore.md)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/backup
+      - name: Install PostgreSQL 17 client tools
+        run: |
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Dump and encrypt
+        id: dump
+        run: bash scripts/backup/backup.sh backups
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.dump.outputs.name }}
+          path: backups/*.tar.gpg
+          retention-days: 30
+          compression-level: 0 # already encrypted (incompressible)
+          if-no-files-found: error
+
+  restore-drill:
+    name: Restore drill
+    needs: backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust # throwaway database, only reachable from this job
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      TARGET_DATABASE_URL: postgresql://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/backup
+      - name: Install PostgreSQL 17 client tools
+        run: |
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.backup.outputs.name }}
+          path: backups
+      - name: Restore into an empty database and verify
+        run: bash scripts/backup/restore.sh backups/*.tar.gpg

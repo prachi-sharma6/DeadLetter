@@ -12,6 +12,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/coverage/**',
       '_prototype/**',
+      '.claude/worktrees/**',
       'packages/db/src/generated/**',
     ],
   },
@@ -54,7 +55,13 @@ export default tseslint.config(
   },
   { files: ['**/*.{js,mjs,cjs}'], ...tseslint.configs.disableTypeChecked },
   {
-    files: ['packages/db/scripts/**', 'packages/sdk/scripts/**', 'packages/core/bench/**', 'examples/**'],
+    files: [
+      'packages/db/scripts/**',
+      'packages/sdk/scripts/**',
+      'packages/core/bench/**',
+      'apps/api/bench/**',
+      'examples/**',
+    ],
     rules: { 'no-console': 'off' },
   },
   prettier,

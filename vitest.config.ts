@@ -30,6 +30,20 @@ export default defineConfig({
           hookTimeout: 30_000,
         },
       },
+      {
+        // Kills worker processes and cuts database and Redis connections; slow, so run on its own (npm run test:chaos).
+        test: {
+          name: 'chaos',
+          include: ['{apps,packages}/*/test/**/*.chaos.test.ts'],
+          environment: 'node',
+          env: { NODE_ENV: 'test' },
+          globalSetup: ['vitest.integration-setup.ts'],
+          fileParallelism: false,
+          pool: 'forks',
+          testTimeout: 180_000,
+          hookTimeout: 60_000,
+        },
+      },
     ],
     coverage: {
       provider: 'v8',

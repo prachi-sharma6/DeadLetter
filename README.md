@@ -49,6 +49,9 @@ Open <http://localhost:5173>. The page shows live database, Redis and worker sta
 | `npm test`                               | Unit + integration tests                                     |
 | `npm run test:unit` / `test:integration` | Integration tests need Postgres + Redis from `.env.test`     |
 | `npm run bench`                          | 100k-job dashboard query benchmark (wipes the test database) |
+| `npm run test:chaos`                     | Kill a worker mid-job, cut Redis, cut Postgres; nothing lost |
+| `npm run load`                           | Ingestion load test against `LOAD_URL` (throwaway account)   |
+| `npm run bench:storage`                  | Database bytes per job (wipes the test database)             |
 | `npm run audit:prod`                     | Fail on high-severity advisories in production dependencies  |
 
 ## Reporting jobs from your app

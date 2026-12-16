@@ -1,6 +1,6 @@
 # DeadLetter: production plan
 
-Status: **approved**. Phases 0–6 done and deployed (https://deadletter.onrender.com); Phase 7 next.
+Status: **approved**. Phases 0–7 done and deployed (https://deadletter.onrender.com); Phase 8 next.
 Date: 2026-11-21. Free-tier facts below were checked on this date and change often; each phase that depends on one re-checks it.
 
 ---
@@ -172,7 +172,15 @@ Size key: **S** ≈ 1–2 working sessions, **M** ≈ 3–5, **L** ≈ 6+. Each 
 - **Exit:** a 100k-job synthetic dataset keeps dashboard queries under 300 ms p95 on the free database.
 - **Done 2026-12-16** ([ADR 0015](docs/adr/0015-alerts-and-analytics.md)). Changes: Slack webhook is per project, not per org; rollups have minute and hour tiers; `npm run bench` (100k jobs, every query under 300 ms p95) runs in CI, against CI and local Postgres rather than the deployed database, which it would wipe. **Deferred:** AI analysis, because it needs a paid API key and this deployment is free-tier only. The audit log filters shipped in Phase 5.
 
-### Phase 7: Hardening (M)
+### Phase 7: Hardening (M): done
+
+Delivered (ADR 0016): CSP and headers locked down and tested, gitleaks over the full history in CI, an authz matrix,
+rate-limit tests, property-based fuzzing of ingestion; a Node load script instead of k6, with CPU tuning and load
+shedding (`docs/operations/capacity.md`); chaos checks in CI with a fault proxy (`docs/operations/resilience.md`);
+nightly encrypted backups as GitHub artifacts instead of R2 (R2 needs a card) with an automatic restore drill
+(`docs/runbooks/backup-and-restore.md`); size-aware retention; the threat model (`docs/security/threat-model.md`).
+
+Original plan:
 
 - Security pass: dependency audit, header/CSP review, secrets scan (gitleaks in CI), authz test matrix, rate-limit tests, input fuzzing on ingestion.
 - Load test with k6 at the free-tier target (e.g. 50 events/s sustained); tune pool sizes and batch sizes.

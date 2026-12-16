@@ -33,6 +33,34 @@ describe('health endpoints', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
 
+  it('locks down the browser: strict CSP, no framing, unused features off, API responses never cached', async () => {
+    const page = await request(t.app).get('/api/health/live');
+    const csp = String(page.headers['content-security-policy']);
+    for (const d of [
+      "script-src 'self'",
+      "style-src 'self';",
+      "font-src 'self' data:",
+      "frame-ancestors 'none'",
+      "object-src 'none'",
+    ]) {
+      expect(csp).toContain(d);
+    }
+    expect(csp).not.toContain('unsafe-inline');
+    expect(csp).not.toContain('unsafe-eval');
+    expect(page.headers['x-frame-options']).toBe('DENY');
+    expect(page.headers['permissions-policy']).toContain('camera=()');
+    expect(page.headers['x-content-type-options']).toBe('nosniff');
+    expect(page.headers['referrer-policy']).toBe('no-referrer');
+
+    const api = await request(t.app).get('/api/auth/me');
+    expect(api.headers['cache-control']).toBe('no-store');
+    const v1 = await request(t.app).get('/v1/project');
+    expect(v1.status).toBe(401);
+    expect(v1.headers['cache-control']).toBe('no-store');
+    const spec = await request(t.app).get('/v1/openapi.json');
+    expect(spec.headers['cache-control']).toBe('public, max-age=300'); // public document, cacheable
+  });
+
   it('echoes a well-formed incoming request id and ignores a malformed one', async () => {
     const good = await request(t.app).get('/api/health/live').set('x-request-id', 'trace-abc12345');
     expect(good.headers['x-request-id']).toBe('trace-abc12345');

@@ -27,6 +27,14 @@ export function createDb({ url, poolMax = 5, caCert }: DbOptions): PrismaClient 
     idleTimeoutMillis: 30_000,
     ...(caCert ? { ssl: { ca: normalizePem(caCert), rejectUnauthorized: true } } : {}),
   });
+  // A connection can die at any moment (database restart, network blip, proxy failover). node-postgres then emits
+  // 'error' on that client, and in some windows (checked out but between queries, mid-release) nothing listens, which
+  // makes it an uncaught exception that would crash the process. The failure still surfaces where it matters (the
+  // next query on that client fails and the pool discards it), so a listener on every client is enough.
+  pool.on('connect', (client) => client.on('error', () => undefined));
+  // Same for the pool itself: it re-emits idle-client errors, and Prisma's adapter only listens while it is connected
+  // (it removes its listener when it disposes and reconnects, e.g. during a database outage).
+  pool.on('error', () => undefined);
   return new PrismaClient({ adapter: new PrismaPg(pool), log: [{ level: 'error', emit: 'stdout' }] });
 }
 

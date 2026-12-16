@@ -11,6 +11,7 @@ import {
   getBulkOperation,
   ingestEvent,
   leaseCommands,
+  effectiveRetentionDays,
   pruneRetention,
   reconcileDispatches,
   recoverLostAttempts,
@@ -632,5 +633,50 @@ describe('maintenance', () => {
     expect(r.jobs).toBe(1);
     const left = (await db.job.findMany({ select: { id: true } })).map((j) => j.id);
     expect(left.sort()).toEqual([recent.id, active.id].sort());
+    expect(r).toMatchObject({ retentionDays: 7, budgetMb: 500 });
+  });
+
+  it('keeps finished jobs for less time when the database nears its size budget, never deleting active ones', async () => {
+    const twoDaysOld = await failedJob(db, ctx);
+    const active = await failedJob(db, ctx);
+    await retryJob(db, actor, scope, active.id);
+    await db.$executeRaw`UPDATE "Job" SET "updatedAt" = now() - interval '2 days' WHERE "id" IN (${twoDaysOld.id}::uuid, ${active.id}::uuid)`;
+
+    // Plenty of room: the 7-day plan period applies.
+    expect(await pruneRetention(db)).toMatchObject({ jobs: 0, retentionDays: 7 });
+    // A budget the test database already exceeds: finished jobs older than a day go, active ones stay.
+    const tight = await pruneRetention(db, new Date(), { storageBudgetMb: 1 });
+    expect(tight).toMatchObject({ jobs: 1, retentionDays: 1 });
+    expect((await db.job.findMany({ select: { id: true } })).map((j) => j.id)).toEqual([active.id]);
+  });
+
+  it('chooses the retention period from how full the database is', () => {
+    const mb = 1024 * 1024;
+    expect(effectiveRetentionDays(100 * mb, 500 * mb, 7)).toBe(7);
+    expect(effectiveRetentionDays(374 * mb, 500 * mb, 7)).toBe(7);
+    expect(effectiveRetentionDays(375 * mb, 500 * mb, 7)).toBe(3);
+    expect(effectiveRetentionDays(450 * mb, 500 * mb, 7)).toBe(1);
+    expect(effectiveRetentionDays(600 * mb, 500 * mb, 7)).toBe(1);
+  });
+
+  it('prunes old audit entries, usage counters and stale invitations', async () => {
+    const day = 86_400_000;
+    const now = Date.now();
+    await db.auditLog.createMany({
+      data: [
+        { orgId: project.orgId, actor: 'user:a', action: 'old', createdAt: new Date(now - 400 * day) },
+        { orgId: project.orgId, actor: 'user:a', action: 'recent', createdAt: new Date(now - 10 * day) },
+      ],
+    });
+    await db.usageCounter.createMany({
+      data: [
+        { projectId: project.id, day: new Date(now - 100 * day), jobsCreated: 1 },
+        { projectId: project.id, day: new Date(now - 5 * day), jobsCreated: 1 },
+      ],
+    });
+    const r = await pruneRetention(db);
+    expect(r).toMatchObject({ auditLogs: 1, usageCounters: 1 });
+    expect((await db.auditLog.findMany({ select: { action: true } })).map((a) => a.action)).toContain('recent');
+    expect(await db.usageCounter.count({ where: { projectId: project.id } })).toBeGreaterThanOrEqual(1);
   });
 });

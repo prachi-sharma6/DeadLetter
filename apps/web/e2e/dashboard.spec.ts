@@ -13,9 +13,14 @@ const password = 'correct horse battery staple e2e';
 let page: Page;
 let key = '';
 let projectUrl = '';
+/** Content-Security-Policy violations seen anywhere in the run (the policy must not break any page). */
+const cspViolations: string[] = [];
 
 test.beforeAll(async ({ browser }) => {
   page = await (await browser.newContext()).newPage(); // axe needs a page from an explicit context
+  page.on('console', (m) => {
+    if (m.text().includes('Content Security Policy')) cspViolations.push(`${page.url()}: ${m.text()}`);
+  });
 });
 test.afterAll(async () => {
   await page.context().close();
@@ -272,4 +277,15 @@ test('account page, sign-out, and sign-in back to the same page', async () => {
 test('unknown pages show a helpful 404', async () => {
   await page.goto('/o/00000000-0000-7000-8000-000000000000/p/00000000-0000-7000-8000-000000000000/nope');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+});
+
+test('the API reference renders under the same strict policy', async () => {
+  await page.goto('/docs/api');
+  await expect(page.getByRole('heading', { name: /DeadLetter API/ })).toBeVisible();
+  await page.getByRole('button', { name: 'post /events', exact: false }).first().click();
+  await expect(page.getByText('Idempotency-Key').first()).toBeVisible();
+});
+
+test('no page broke the Content-Security-Policy', () => {
+  expect(cspViolations).toEqual([]);
 });
