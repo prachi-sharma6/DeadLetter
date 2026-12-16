@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { parse } from 'cookie';
+import { parseCookie } from 'cookie';
 import { SESSION_IDLE_TTL_MS } from '@deadletter/core';
 import type { ApiConfig } from '../config';
 
@@ -19,7 +19,7 @@ const cookieOptions = (config: ApiConfig) => ({
 
 export function readSessionToken(req: Request, config: ApiConfig): string | undefined {
   const header = req.headers.cookie;
-  return header ? parse(header)[sessionCookieName(config)] : undefined;
+  return header ? parseCookie(header)[sessionCookieName(config)] : undefined;
 }
 
 export function setSessionCookie(res: Response, config: ApiConfig, token: string) {

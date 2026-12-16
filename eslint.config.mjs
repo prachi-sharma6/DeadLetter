@@ -22,7 +22,11 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.node },
       parserOptions: {
-        projectService: { allowDefaultProject: ['vitest.config.ts', 'vitest.integration-setup.ts'] },
+        // Root config files belong to no project; the base config gives them the same settings and Node types.
+        projectService: {
+          allowDefaultProject: ['vitest.config.ts', 'vitest.integration-setup.ts'],
+          defaultProject: 'tsconfig.base.json',
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },
