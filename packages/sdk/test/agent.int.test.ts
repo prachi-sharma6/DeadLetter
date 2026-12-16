@@ -172,7 +172,10 @@ describe('SDK agent (pull mode)', () => {
         [1, 'INITIAL', 'FAILED'],
         [2, 'MANUAL_RETRY', 'SUCCEEDED'],
       ]);
-      expect((await t.db.agentCommand.findFirstOrThrow({ where: { jobId: job.id } })).status).toBe('DONE');
+      // The agent acknowledges the command in its own request, which can land after the worker's completion event.
+      await waitFor(
+        async () => (await t.db.agentCommand.findFirstOrThrow({ where: { jobId: job.id } })).status === 'DONE',
+      );
     } finally {
       await agent.stop();
       await worker.close();

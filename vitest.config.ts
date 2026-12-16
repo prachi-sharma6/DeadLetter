@@ -23,9 +23,9 @@ export default defineConfig({
           env: { NODE_ENV: 'test' },
           globalSetup: ['vitest.integration-setup.ts'],
           // One shared database: files must not run in parallel or one file's cleanup wipes another's data.
+          // This means one worker at a time; each file still gets a fresh process (`isolate` defaults to true).
           fileParallelism: false,
           pool: 'forks',
-          poolOptions: { forks: { singleFork: true } },
           testTimeout: 20_000,
           hookTimeout: 30_000,
         },
