@@ -6,11 +6,25 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # pino-http's types require the matching pino major: the two only pass CI when updated together.
+      logging:
+        patterns: [pino, pino-http]
       dev-tooling:
         dependency-type: development
       production:
         dependency-type: production
         update-types: [minor, patch]
+    # Held back on purpose; the reasons and when to remove each entry are in docs/adr/0008-toolchain.md.
+    ignore:
+      # BullMQ 5 pins ioredis 5 exactly and shares our connections. Take ioredis 6 together with BullMQ 6.
+      - dependency-name: ioredis
+        update-types: ['version-update:semver-major']
+      # typescript-eslint supports TypeScript below 6.1 only.
+      - dependency-name: typescript
+        versions: ['>=6.1']
+      # Must describe the Node version we run (.nvmrc), not the newest one.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
