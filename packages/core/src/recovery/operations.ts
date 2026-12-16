@@ -30,6 +30,7 @@ import { canonicalJson, sha256Hex, uuidv7 } from '../ids';
 import { queueIdFor } from '../ingest/report';
 import { consumeDailyJobQuota } from '../quota';
 import { cancelOpenCommands, endRun, finishRunOperation, scheduleAttempt } from './dispatch';
+import { notifyJobChange } from '../realtime';
 import { retryConfigFor } from './policies';
 
 /** Who asked: a user (`user:<id>`), an API key (`apikey:<prefix>`) or the system. */
@@ -170,7 +171,7 @@ function retryRefusal(status: JobStatus): string {
  * Manual retry: run a FAILED or DEAD_LETTER job once more through the project's executor. Starts a new run, so the
  * retry policy's automatic retries apply again from this attempt.
  */
-export async function retryJob(
+async function retryJobTx(
   db: PrismaClient,
   actor: RecoveryActor,
   scope: RecoveryScope,
@@ -234,7 +235,7 @@ export async function retryJob(
 }
 
 /** Cancel a job that has not finished. A running attempt may still complete in your runtime; the job stays cancelled. */
-export async function cancelJob(
+async function cancelJobTx(
   db: PrismaClient,
   actor: RecoveryActor,
   scope: RecoveryScope,
@@ -283,7 +284,7 @@ export async function cancelJob(
  * Stop an automatic retry DeadLetter has scheduled but not started. The job goes back to FAILED. Retries your own
  * job runner schedules (reported jobs) must be stopped there.
  */
-export async function cancelPendingRetry(db: PrismaClient, actor: RecoveryActor, scope: RecoveryScope, jobId: string) {
+async function cancelPendingRetryTx(db: PrismaClient, actor: RecoveryActor, scope: RecoveryScope, jobId: string) {
   return db.$transaction(async (tx) => {
     const job = await lockJob(tx, scope.project.id, jobId);
     if (job.status !== 'RETRYING') {
@@ -336,7 +337,7 @@ async function consumeJobQuota(tx: Prisma.TransactionClient, scope: RecoveryScop
  * already succeeded must be allowed in project settings and acknowledged per request, because it may repeat side
  * effects. An override payload must keep the original's shape unless `allowShapeChange` is set.
  */
-export async function replayJob(
+async function replayJobTx(
   db: PrismaClient,
   actor: RecoveryActor,
   scope: RecoveryScope,
@@ -472,7 +473,7 @@ export async function replayJob(
  * Submit a job for DeadLetter to run (MANAGED mode) through the project's executor, with the retry policy deciding
  * retries. Submitting the same id again returns the existing job; the same id with a different payload is a conflict.
  */
-export async function submitManagedJob(
+async function submitManagedJobTx(
   db: PrismaClient,
   actor: RecoveryActor,
   scope: RecoveryScope,
@@ -539,3 +540,21 @@ export async function submitManagedJob(
     return { job: jobSummary(scheduled), created: true };
   });
 }
+
+/** Tell live dashboards which jobs changed, once the change has committed. */
+function notified<R extends { job: { id: string } }>(scope: RecoveryScope, result: R, ...alsoChanged: string[]): R {
+  notifyJobChange(scope.project.id, result.job.id);
+  for (const id of alsoChanged) notifyJobChange(scope.project.id, id);
+  return result;
+}
+
+export const retryJob: typeof retryJobTx = async (db, actor, scope, jobId, input) =>
+  notified(scope, await retryJobTx(db, actor, scope, jobId, input));
+export const cancelJob: typeof cancelJobTx = async (db, actor, scope, jobId, input) =>
+  notified(scope, await cancelJobTx(db, actor, scope, jobId, input));
+export const cancelPendingRetry: typeof cancelPendingRetryTx = async (db, actor, scope, jobId) =>
+  notified(scope, await cancelPendingRetryTx(db, actor, scope, jobId));
+export const replayJob: typeof replayJobTx = async (db, actor, scope, jobId, input) =>
+  notified(scope, await replayJobTx(db, actor, scope, jobId, input), jobId);
+export const submitManagedJob: typeof submitManagedJobTx = async (db, actor, scope, input) =>
+  notified(scope, await submitManagedJobTx(db, actor, scope, input));

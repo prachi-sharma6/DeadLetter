@@ -16,6 +16,7 @@ import { DomainError, QuotaExceededError } from '../errors';
 import { errorIdentity } from '../fingerprint';
 import { canonicalJson, sha256Hex, uuidv7 } from '../ids';
 import { consumeDailyJobQuota } from '../quota';
+import { notifyJobChange } from '../realtime';
 import {
   cancelOpenCommands,
   endRun,
@@ -83,6 +84,7 @@ export async function ingestEvent(db: PrismaClient, ctx: IngestContext, raw: unk
     }
     const prepared = prepare(event, ctx);
     const out = await db.$transaction((tx) => apply(tx, ctx, event, prepared), { timeout: 15_000, maxWait: 10_000 });
+    notifyJobChange(ctx.projectId, out.jobId);
     return { index, id: event.id, status: 'accepted', ...out };
   } catch (err) {
     if (event.id && isUniqueViolation(err, ['clientEventId'])) {

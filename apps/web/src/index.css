@@ -1,14 +1,61 @@
 @import 'tailwindcss';
 
-@theme {
-  --color-bg: #0b0d12;
-  --color-panel: #12151c;
-  --color-line: #262b38;
-  --color-fg: #e8ecf4;
-  --color-muted: #8992a3;
-  --color-brand: #818cf8;
-  --color-ok: #34d399;
-  --color-bad: #f87171;
+/* Dark mode follows a class on <html> (set from the user's choice or the system preference, see lib/theme.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Components only use these names, so both themes stay consistent. Contrast of text on background is
+ * at least 4.5:1 in both themes (WCAG AA); `muted` text stays above 4.5:1 on `bg` and `panel`.
+ */
+:root {
+  --bg: #f7f8fa;
+  --panel: #ffffff;
+  --panel-2: #f1f3f6;
+  --line: #dfe3ea;
+  --fg: #111827;
+  --muted: #555e6e;
+  --brand: #4f46e5;
+  --brand-fg: #ffffff;
+  --ok: #047857;
+  --warn: #a16207;
+  --bad: #b91c1c;
+  --info: #1d4ed8;
+  --focus: #4f46e5;
+  color-scheme: light;
+}
+
+:root.dark {
+  --bg: #0b0d12;
+  --panel: #12151c;
+  --panel-2: #1a1e28;
+  --line: #2a3040;
+  --fg: #e8ecf4;
+  --muted: #a0a8b8;
+  --brand: #8b93ff;
+  --brand-fg: #0b0d12;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --info: #60a5fa;
+  --focus: #a5b4fc;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-fg: var(--brand-fg);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-info: var(--info);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
 html,
@@ -17,13 +64,42 @@ body,
   height: 100%;
 }
 body {
-  background: var(--color-bg);
-  color: var(--color-fg);
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Visible keyboard focus everywhere; never removed, only restyled. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-lg border border-line bg-panel;
+  }
+  .input {
+    @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm text-fg placeholder:text-muted disabled:opacity-60;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium;
+  }
+  .link {
+    @apply text-brand underline decoration-brand/50 underline-offset-2 hover:decoration-brand;
+  }
+  .th {
+    @apply px-3 py-2 text-left text-xs font-medium tracking-wide text-muted uppercase;
+  }
+  .td {
+    @apply border-t border-line px-3 py-2 text-sm;
+  }
 }

@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@deadletter/db';
 import { ingestEventSchema } from '@deadletter/shared';
 import { applyEventInTx, ingestEvent } from '../ingest/report';
+import { notifyJobChange } from '../realtime';
 import { createCommand, failAttempt, systemIngestContext } from './commands';
 import { decryptSecret, signWebhook } from './crypto';
 import type { AttemptMessage } from './dispatch';
@@ -60,6 +61,7 @@ export async function runDispatchedAttempt(deps: ExecutorDeps, msg: AttemptMessa
     if (job.status !== 'QUEUED' && job.status !== 'RETRYING') return { outcome: 'skipped', reason: job.status };
     if (job.queue.paused) return { outcome: 'postponed', delayMs: 5_000, reason: 'queue paused' };
     if (await createCommand(db, { projectId: job.projectId, jobId: job.id, attemptNumber: n })) {
+      notifyJobChange(job.projectId, job.id); // dashboards show that the attempt now waits for an agent
       await db.jobEvent.create({
         data: {
           jobId: job.id,

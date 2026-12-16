@@ -28,3 +28,5 @@ export * from './recovery/commands';
 export * from './recovery/execute';
 export * from './recovery/maintenance';
 export * from './recovery/settings';
+export * from './realtime';
+export * from './jobs/overview';

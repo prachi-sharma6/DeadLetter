@@ -6,11 +6,12 @@ import compression from 'compression';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { pingDb } from '@deadletter/db';
-import { DomainError } from '@deadletter/core';
+import { DomainError, startChangePublisher } from '@deadletter/core';
 import { WORKER_STALE_MS, WORKERS_KEY, withTimeout } from '@deadletter/runtime';
 import type { AppDeps } from './http/context';
 import { RateLimiter } from './http/rate-limit';
 import { buildRouter } from './http/registry';
+import { ChangeHub } from './http/stream';
 import { trustProxySetting } from './http/trusted-proxies';
 import { routes } from './routes';
 import { mountApiDocs } from './v1/docs';
@@ -125,6 +126,9 @@ export function createApp(deps: AppDeps) {
 
   // Console API (cookie sessions). Every route is declared in ./routes with its access scope.
   const limiter = new RateLimiter(redis, logger, config.RATE_LIMITS === 'on');
+  // Live updates: publish this process's change notices; fan out everyone's to open dashboards.
+  startChangePublisher(redis);
+  deps.hub ??= new ChangeHub(redis, logger);
   const notFound: RequestHandler = (req, _res, next) =>
     next(new HttpError(404, 'NOT_FOUND', `No route for ${req.method} ${req.baseUrl}${req.path}`));
   app.use('/api', buildRouter(routes, deps, limiter));

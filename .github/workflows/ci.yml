@@ -59,6 +59,10 @@ jobs:
         run: npm run test:integration
       - name: Build
         run: npm run build
+      - name: Dashboard end-to-end and accessibility tests (Playwright + axe, production build)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e -w @deadletter/web
       - name: Build SDK and check the npm package contents
         run: npm run build:sdk && node packages/sdk/scripts/check-pack.mjs
 

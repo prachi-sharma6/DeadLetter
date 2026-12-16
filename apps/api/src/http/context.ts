@@ -3,6 +3,7 @@ import type { PrismaClient, Session, User } from '@deadletter/db';
 import type { Actor, IdentityDeps, OrgAccess, ProjectAccess } from '@deadletter/core';
 import type { Logger, Redis } from '@deadletter/runtime';
 import type { ApiConfig } from '../config';
+import type { ChangeHub } from './stream';
 
 export interface AppDeps {
   config: ApiConfig;
@@ -10,6 +11,8 @@ export interface AppDeps {
   db: PrismaClient;
   redis: Redis;
   identity: IdentityDeps;
+  /** Live-update fan-out (set by createApp). */
+  hub?: ChangeHub;
 }
 
 declare module 'express-serve-static-core' {

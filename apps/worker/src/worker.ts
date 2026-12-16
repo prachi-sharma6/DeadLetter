@@ -11,6 +11,7 @@ import {
   recoverLostAttempts,
   runBulkChunk,
   runDispatchedAttempt,
+  startChangePublisher,
   type AttemptMessage,
   type ExecutorDeps,
 } from '@deadletter/core';
@@ -151,6 +152,7 @@ export async function startWorker({ db, redisUrl, logger, version, engine = {} }
   );
   maintenance.on('error', (err) => log.warn({ err: err.message }, 'maintenance worker error'));
 
+  const stopPublisher = startChangePublisher(redis); // live dashboard updates from worker-side changes
   const dispatcher = startOutboxDispatcher({ db, publisher: bullPublisher(queue), logger: log });
   const heartbeat = startHeartbeat({ redis, workerId, logger: log });
   log.info({ workerId, version, concurrency: engine.concurrency ?? 5 }, 'worker started');
@@ -161,6 +163,7 @@ export async function startWorker({ db, redisUrl, logger, version, engine = {} }
       // Graceful drain: stop taking new work and let in-flight attempts finish (or hit their timeout).
       await Promise.all([jobs.close(), maintenance.close()]);
       await dispatcher.stop();
+      stopPublisher();
       await heartbeat.stop();
       await Promise.all([queue.close(), maintenanceQueue.close()]);
       await closeRedis(redis);

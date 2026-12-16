@@ -1,6 +1,6 @@
 # DeadLetter: production plan
 
-Status: **approved**. Phases 0–4 done and deployed (https://deadletter.onrender.com); Phase 5 next.
+Status: **approved**. Phases 0–5 done and deployed (https://deadletter.onrender.com); Phase 6 next.
 Date: 2026-11-21. Free-tier facts below were checked on this date and change often; each phase that depends on one re-checks it.
 
 ---
@@ -162,6 +162,7 @@ Size key: **S** ≈ 1–2 working sessions, **M** ≈ 3–5, **L** ≈ 6+. Each 
 - Realtime via token-auth Socket.IO with refetch-on-reconnect.
 - Accessibility (axe checks in CI), responsive layouts, dark/light theme.
 - **Exit:** Playwright suite covering the critical paths runs in CI against a deployed preview.
+- **Done 2026-12-16** ([ADR 0014](docs/adr/0014-dashboard.md)). Changes: live updates use Server-Sent Events instead of Socket.IO; the typed client is derived from the server's TypeScript types (OpenAPI stays for /v1); Playwright + axe run in CI against the production build served by the API (no separate preview host on the free tier); alerts and analytics pages move to Phase 6 with their backends.
 
 ### Phase 6: Observability features (M)
 

@@ -22,3 +22,6 @@ _prototype/
 
 # generated Prisma client (rebuilt by `npm run db:generate`)
 packages/db/src/generated/
+
+# local preview configuration
+.claude/launch.json

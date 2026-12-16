@@ -2,6 +2,7 @@ import type { Db, Prisma, PrismaClient } from '@deadletter/db';
 import type { CommandView, JobStatus } from '@deadletter/shared';
 import { DomainError, NotFoundError } from '../errors';
 import { ingestEvent, type IngestContext } from '../ingest/report';
+import { notifyJobChange } from '../realtime';
 
 /** How long an agent holds a command before it returns to the queue (extended while the agent reports progress). */
 export const COMMAND_LEASE_MS = 60_000;
@@ -96,6 +97,7 @@ export async function leaseCommands(
       await db.agentCommand.update({ where: { id: c.id }, data: { status: 'CANCELLED', leaseUntil: null } });
       continue;
     }
+    notifyJobChange(projectId, job.id); // an agent picked it up
     views.push({
       id: c.id,
       attempt: c.attemptNumber,
