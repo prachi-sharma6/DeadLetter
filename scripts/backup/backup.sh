@@ -14,6 +14,9 @@ set -euo pipefail
 OUT_DIR="${1:-.}"
 mkdir -p "$OUT_DIR"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+# shellcheck source=scripts/backup/pg-url.sh
+. "$(dirname "$0")/pg-url.sh"
+pg_safe_url DATABASE_URL
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 

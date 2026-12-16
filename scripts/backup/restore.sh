@@ -12,6 +12,9 @@ set -euo pipefail
 FILE="${1:?usage: restore.sh <backup.tar.gpg>}"
 : "${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE}"
 : "${TARGET_DATABASE_URL:?set TARGET_DATABASE_URL (an empty database)}"
+# shellcheck source=scripts/backup/pg-url.sh
+. "$(dirname "$0")/pg-url.sh"
+pg_safe_url TARGET_DATABASE_URL
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 now_ms() { date +%s%3N; }
