@@ -37,7 +37,8 @@ describe('ingestGate', () => {
           .then((r) => r),
       );
       await waitFor(2);
-      expect(gate.stats()).toMatchObject({ active: 2, waiting: 1 });
+      // The third request may reach the server a moment after the first two started.
+      await expect.poll(() => gate.stats()).toMatchObject({ active: 2, waiting: 1 });
       const rejected = await request(server).post('/work');
       expect(rejected.status).toBe(503);
       expect(rejected.headers['retry-after']).toBe('5');
@@ -68,8 +69,7 @@ describe('ingestGate', () => {
       // A client that aborts while being processed still releases its slot.
       const aborted = request(server).post('/work').timeout(30);
       await expect(aborted).rejects.toThrow();
-      await new Promise((r) => setTimeout(r, 20));
-      expect(gate.stats().active).toBe(0);
+      await expect.poll(() => gate.stats().active).toBe(0);
       pending.splice(0); // its handler never answers; nothing more to release
     } finally {
       server.close();
