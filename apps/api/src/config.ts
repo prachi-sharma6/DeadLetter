@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { checkEngineEnv, engineEnvShape, parseEnv, withBuildVersion } from '@deadletter/shared';
+import {
+  checkEmailEnv,
+  checkEngineEnv,
+  emailEnvShape,
+  engineEnvShape,
+  errorTrackingEnvShape,
+  parseEnv,
+  withBuildVersion,
+} from '@deadletter/shared';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
@@ -33,10 +41,13 @@ export const apiEnvSchema = z.object({
   WEB_DIST_DIR: z.string().optional(),
   /** Also run the background worker inside the API process (for single-service free hosts). */
   RUN_WORKER: bool.default(false),
-  /** Resend API key. Without it, production reports email as "not configured" instead of pretending to send. */
-  RESEND_API_KEY: z.string().startsWith('re_', 'must be a Resend API key (re_…)').optional(),
-  /** Sender, e.g. `DeadLetter <noreply@your-domain.com>`; the domain must be verified in Resend. */
-  EMAIL_FROM: z.string().min(3).default('DeadLetter <onboarding@resend.dev>'),
+  /** Email provider. Without a key, production reports email as "not configured" instead of pretending to send. */
+  ...emailEnvShape,
+  ...errorTrackingEnvShape,
+  /** Sentry DSN for errors in the dashboard (browser); defaults to SENTRY_DSN. A DSN is public by design. */
+  SENTRY_BROWSER_DSN: z.url().optional(),
+  /** Public status page (e.g. UptimeRobot), linked from the landing page. */
+  STATUS_PAGE_URL: z.url().optional(),
   /** Turn off only in tests that exercise many requests; production must keep rate limits on. */
   RATE_LIMITS: z.enum(['on', 'off']).default('on'),
   /** Git commit of the running build, reported by /api/health. */
@@ -49,5 +60,6 @@ export type ApiConfig = z.output<typeof apiEnvSchema>;
 export function loadApiConfig(source: Record<string, string | undefined> = process.env): ApiConfig {
   const config = parseEnv(apiEnvSchema, withBuildVersion(source));
   checkEngineEnv(config);
+  checkEmailEnv(config);
   return config;
 }

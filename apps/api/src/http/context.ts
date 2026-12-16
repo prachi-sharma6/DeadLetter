@@ -1,3 +1,4 @@
+import type { ErrorReporter } from '@deadletter/shared';
 import type { Request } from 'express';
 import type { PrismaClient, Session, User } from '@deadletter/db';
 import type { Actor, IdentityDeps, OrgAccess, ProjectAccess } from '@deadletter/core';
@@ -13,6 +14,8 @@ export interface AppDeps {
   identity: IdentityDeps;
   /** Live-update fan-out (set by createApp). */
   hub?: ChangeHub;
+  /** Unexpected errors go to Sentry when SENTRY_DSN is set. */
+  reporter?: ErrorReporter;
 }
 
 declare module 'express-serve-static-core' {

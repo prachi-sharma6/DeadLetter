@@ -12,6 +12,9 @@ issues, commits or screenshots.
 | PostgreSQL             | Supabase Free    | Singapore (ap-southeast-1) |
 | Redis                  | Redis Cloud Free | Singapore (ap-southeast-1) |
 | Keep-awake ping        | cron-job.org     | n/a                        |
+| Email                  | Brevo Free       | n/a (HTTPS API)            |
+| Error tracking         | Sentry Developer | n/a                        |
+| Uptime + status page   | UptimeRobot Free | n/a                        |
 
 ---
 
@@ -61,10 +64,54 @@ The service redeploys automatically after every push to `main` once GitHub CI pa
 2. **Create cronjob:** URL `https://<your-app>.onrender.com/api/health`, schedule **every 1 minute**, notifications on
    failure enabled.
 
-## 5. Verify
+## 5. Brevo (email)
+
+Render's free plan blocks outgoing SMTP (ports 25, 465 and 587,
+[since September 2025](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)),
+so DeadLetter sends email through Brevo's HTTPS API. The free plan sends 300 emails a day and needs no domain, only a
+verified sender address.
+
+1. Sign up at <https://www.brevo.com> (free, no card). Fill in the profile questions it asks.
+2. **Senders, domains & dedicated IPs → Senders → Add a sender:** name `DeadLetter`, your email address. Click the
+   link in the confirmation email Brevo sends to that address.
+3. **SMTP & API → API keys → Generate a new API key**, name `deadletter-render`. Copy it (starts with `xkeysib-`).
+4. In Render → **Environment**, add:
+   - `BREVO_API_KEY`: the key
+   - `EMAIL_FROM`: `DeadLetter <the-address-you-verified>`
+5. Save (the service redeploys). Test: sign up with a second address you own, or use **Forgot password**.
+
+Without a custom domain, some emails may land in spam; a domain with SPF and DKIM records fixes that (paid).
+
+## 6. Sentry (error tracking)
+
+1. Sign up at <https://sentry.io/signup/> (the free **Developer** plan, no card).
+2. Create a project: platform **Node.js**, name `deadletter`. Skip the SDK install instructions: DeadLetter has its
+   own small client and only needs the DSN.
+3. Project Settings → **Client Keys (DSN)** → copy the DSN (`https://…@….ingest.sentry.io/…`).
+4. In Render → **Environment**, add `SENTRY_DSN` = the DSN. The browser dashboard uses the same DSN unless you set
+   `SENTRY_BROWSER_DSN` (for a separate browser project).
+5. Check: Render logs show `error tracking: Sentry` at startup. Sentry only receives unexpected errors (type, message,
+   stack trace, route): never request bodies, job payloads, headers or keys. At most 20 events per minute per process
+   are sent, so the free quota (5,000 errors a month) is safe from crash loops.
+
+## 7. UptimeRobot (uptime alerts and public status page)
+
+1. Sign up at <https://uptimerobot.com> (free, no card).
+2. **New monitor:** type **HTTP(s)**, name `DeadLetter`, URL `https://<your-app>.onrender.com/api/health`, interval
+   5 minutes. Alert contact: your email. (`/api/health` answers 503 when the database or Redis is down, so the monitor
+   catches more than a crashed server.)
+3. **Status pages → New status page:** name `DeadLetter status`, add the monitor, save. Copy its public URL.
+4. In Render → **Environment**, add `STATUS_PAGE_URL` = that URL. The landing page's footer links to it.
+
+## 8. Publish the SDK to npm
+
+The getting-started guide installs `@deadletter/sdk` from npm. Follow [`../sdk-release.md`](../sdk-release.md) once
+(npm account, organization, token in GitHub secrets), then push the tag `sdk-v<version>`.
+
+## 9. Verify
 
 - `https://<your-app>.onrender.com/api/health` → `"status":"ok"`, `database.ok` and `redis.ok` true, `"workers": 1`.
-- `https://<your-app>.onrender.com/` shows the DeadLetter status page.
+- `https://<your-app>.onrender.com/` shows the DeadLetter landing page; `/getting-started` the public guide.
 
 ## Troubleshooting
 

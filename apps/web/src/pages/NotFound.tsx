@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Link, isRouteErrorResponse, useRouteError } from 'react-router';
+import { reportError } from '../lib/error-tracking';
 
 export default function NotFound() {
   return (
@@ -18,6 +20,10 @@ export default function NotFound() {
 /** Shown when a page crashes or its code fails to load (e.g. after a deploy replaced the old files). */
 export function RouteError() {
   const error = useRouteError();
+  // Report crashes, not "page not found" responses.
+  useEffect(() => {
+    if (!isRouteErrorResponse(error)) reportError(error);
+  }, [error]);
   const message = isRouteErrorResponse(error)
     ? `${error.status} ${error.statusText}`
     : error instanceof Error

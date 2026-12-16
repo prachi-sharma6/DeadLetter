@@ -1,5 +1,7 @@
 export * from './env';
 export * from './engine-env';
+export * from './email-env';
+export * from './error-report';
 export * from './domain/status';
 export * from './domain/retry';
 export * from './domain/redact';

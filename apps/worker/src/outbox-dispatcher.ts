@@ -23,6 +23,8 @@ export interface DispatcherOptions {
   db: PrismaClient;
   publisher: OutboxPublisher;
   logger: Logger;
+  /** Called with unexpected errors (error tracking). */
+  onError?: (err: unknown) => void;
   batchSize?: number;
   /** Poll delay when the outbox was empty; doubles up to maxIdleMs, resets as soon as work appears. */
   minIdleMs?: number;
@@ -60,6 +62,7 @@ export function startOutboxDispatcher(opts: DispatcherOptions) {
         }
       } catch (err) {
         opts.logger.error({ err: (err as Error).message }, 'outbox dispatch failed');
+        opts.onError?.(err);
       }
       await sleep(idle);
       idle = Math.min(idle * 2, maxIdle);

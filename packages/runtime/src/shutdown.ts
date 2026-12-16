@@ -35,13 +35,21 @@ export function installGracefulShutdown(opts: { logger: Logger; steps: ShutdownS
 }
 
 /** Log and exit on programming errors that escaped every handler; the platform restarts the process cleanly. */
-export function installCrashHandlers(logger: Logger) {
+export function installCrashHandlers(
+  logger: Logger,
+  reporter?: { capture(err: unknown, context?: object, level?: 'fatal'): void; flush(ms?: number): Promise<void> },
+) {
+  const crash = (err: unknown, what: string) => {
+    reporter?.capture(err, { crash: what }, 'fatal');
+    // Give the error report up to 2 s to leave; exit regardless.
+    void (reporter ? reporter.flush(2_000) : Promise.resolve()).finally(() => process.exit(1));
+  };
   process.on('unhandledRejection', (reason) => {
     logger.fatal({ err: reason instanceof Error ? reason.stack : String(reason) }, 'unhandled promise rejection');
-    process.exit(1);
+    crash(reason, 'unhandledRejection');
   });
   process.on('uncaughtException', (err) => {
     logger.fatal({ err: err.stack }, 'uncaught exception');
-    process.exit(1);
+    crash(err, 'uncaughtException');
   });
 }

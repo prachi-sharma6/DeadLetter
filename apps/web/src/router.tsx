@@ -15,11 +15,13 @@ export const router = createBrowserRouter([
   { path: '/forgot-password', lazy: page(() => import('./pages/auth/ForgotPassword')) },
   { path: '/reset-password', lazy: page(() => import('./pages/auth/ResetPassword')) },
   { path: '/verify-email', lazy: page(() => import('./pages/auth/VerifyEmail')) },
+  { path: '/getting-started', lazy: page(() => import('./pages/GettingStarted')), errorElement: <RouteError /> },
+  // Signed out: the landing page. Signed in: straight to the last project.
+  { path: '/', lazy: page(() => import('./pages/Start')), errorElement: <RouteError /> },
   {
     element: <RequireAuth />,
     errorElement: <RouteError />,
     children: [
-      { path: '/', lazy: page(() => import('./pages/Home')) },
       { path: '/invite', lazy: page(() => import('./pages/auth/AcceptInvite')) },
       {
         element: <AppShell />,

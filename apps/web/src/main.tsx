@@ -5,10 +5,12 @@ import { RouterProvider } from 'react-router';
 import './index.css';
 import { ToastProvider } from './components/ui';
 import { ApiError } from './lib/api';
+import { initErrorTracking } from './lib/error-tracking';
 import { initTheme } from './lib/theme';
 import { router } from './router';
 
 initTheme();
+void initErrorTracking();
 
 /** A request that finds the session gone (expired, revoked elsewhere) sends the user to sign in again. */
 function onAuthLost(err: unknown) {

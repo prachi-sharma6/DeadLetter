@@ -8,6 +8,7 @@ import {
   installGracefulShutdown,
   retryUntil,
 } from '@deadletter/runtime';
+import { createErrorReporter } from '@deadletter/shared';
 import { startWorker, type RunningWorker } from '@deadletter/worker';
 import { createApp } from './app';
 import { loadApiConfig } from './config';
@@ -15,7 +16,15 @@ import { createMailer } from './mailer';
 
 const config = loadApiConfig();
 const logger = createLogger({ service: 'api', level: config.LOG_LEVEL, pretty: config.LOG_PRETTY });
-installCrashHandlers(logger);
+const reporter = createErrorReporter({
+  dsn: config.SENTRY_DSN,
+  platform: 'node',
+  service: 'api',
+  release: config.GIT_SHA,
+  environment: config.NODE_ENV,
+});
+installCrashHandlers(logger, reporter);
+if (reporter.enabled) logger.info('error tracking: Sentry');
 
 const db = createDb({ url: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX, caCert: config.DATABASE_CA_CERT });
 const redis = createRedis({ url: config.REDIS_URL, name: 'api', logger, role: 'request' });
@@ -23,10 +32,12 @@ const identity = {
   db,
   mailer: createMailer(config, logger),
   appOrigin: config.APP_ORIGIN,
-  onEmailError: (err: unknown, purpose: string) =>
-    logger.error({ err: (err as Error).message, purpose }, 'email delivery failed'),
+  onEmailError: (err: unknown, purpose: string) => {
+    logger.error({ err: (err as Error).message, purpose }, 'email delivery failed');
+    reporter.capture(err, { purpose, what: 'email delivery failed' });
+  },
 };
-const app = createApp({ config, logger, db, redis, identity });
+const app = createApp({ config, logger, db, redis, identity, reporter });
 
 const server = createServer(app);
 server.requestTimeout = 30_000;
@@ -68,6 +79,7 @@ void (async () => {
               mailer: identity.mailer,
               appOrigin: config.APP_ORIGIN,
               storageBudgetMb: config.STORAGE_BUDGET_MB,
+              reportError: (err, context) => reporter.capture(err, context),
             },
           }),
         {
@@ -79,6 +91,8 @@ void (async () => {
     }
   } catch (err) {
     logger.fatal({ err: (err as Error).message }, 'startup check failed; exiting');
+    reporter.capture(err, { what: 'startup check failed' }, 'fatal');
+    await reporter.flush();
     process.exit(1);
   }
 })();

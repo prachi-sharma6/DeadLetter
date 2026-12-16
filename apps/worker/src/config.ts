@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { checkEngineEnv, engineEnvShape, parseEnv, withBuildVersion } from '@deadletter/shared';
+import {
+  checkEmailEnv,
+  checkEngineEnv,
+  emailEnvShape,
+  engineEnvShape,
+  errorTrackingEnvShape,
+  parseEnv,
+  withBuildVersion,
+} from '@deadletter/shared';
 
 export const workerEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -17,9 +25,9 @@ export const workerEnvSchema = z.object({
   GIT_SHA: z.string().default('dev'),
   /** Dashboard origin, for links in alerts (e.g. https://deadletter.onrender.com). */
   APP_ORIGIN: z.url().default('http://localhost:5173'),
-  /** Alert emails; without a key, email alerts are recorded as not configured. */
-  RESEND_API_KEY: z.string().startsWith('re_').optional(),
-  EMAIL_FROM: z.string().min(3).default('DeadLetter <onboarding@resend.dev>'),
+  /** Alert emails; without a provider key, email alerts are recorded as not configured. */
+  ...emailEnvShape,
+  ...errorTrackingEnvShape,
   ...engineEnvShape,
 });
 
@@ -28,5 +36,6 @@ export type WorkerConfig = z.output<typeof workerEnvSchema>;
 export function loadWorkerConfig(source: Record<string, string | undefined> = process.env): WorkerConfig {
   const config = parseEnv(workerEnvSchema, withBuildVersion(source));
   checkEngineEnv(config);
+  checkEmailEnv(config);
   return config;
 }

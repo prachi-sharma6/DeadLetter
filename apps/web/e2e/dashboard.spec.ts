@@ -274,6 +274,24 @@ test('account page, sign-out, and sign-in back to the same page', async () => {
   await expect(page.getByRole('heading', { name: 'Queues' })).toBeVisible();
 });
 
+test('visitors see the landing page and the getting-started guide', async ({ browser }) => {
+  const context = await browser.newContext(); // signed out
+  const visitor = await context.newPage();
+  await visitor.goto('/');
+  await expect(visitor.getByRole('heading', { name: /See every failed background job/ })).toBeVisible();
+  await expectAccessible(visitor, 'landing');
+  await visitor.getByRole('link', { name: 'Read the 5-minute guide' }).click();
+  await expect(visitor.getByRole('heading', { name: 'Getting started' })).toBeVisible();
+  await expectAccessible(visitor, 'getting started');
+  await visitor.getByRole('link', { name: 'Sign up', exact: true }).click();
+  await expect(visitor).toHaveURL(/\/signup$/);
+  await context.close();
+
+  // Signed in, `/` still opens the dashboard.
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/o\/.+\/p\//);
+});
+
 test('unknown pages show a helpful 404', async () => {
   await page.goto('/o/00000000-0000-7000-8000-000000000000/p/00000000-0000-7000-8000-000000000000/nope');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();

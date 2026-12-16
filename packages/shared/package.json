@@ -6,7 +6,9 @@
   "description": "Pure, dependency-light code shared by every app (no Node or browser specifics)",
   "exports": {
     ".": "./src/index.ts",
-    "./redact": "./src/domain/redact.ts"
+    "./redact": "./src/domain/redact.ts",
+    "./error-report": "./src/error-report.ts",
+    "./plans": "./src/domain/plans.ts"
   },
   "dependencies": {
     "zod": "4.6.7"
