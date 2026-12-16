@@ -2,7 +2,14 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb } from '@deadletter/db';
 import { createPolicy, reconcileDispatches, submitManagedJob } from '@deadletter/core';
 import { closeRedis, createLogger, createRedis } from '@deadletter/runtime';
-import { KEY, actor, configurePush, engineProject, webhookServer } from '../../../packages/core/test/engine-fixtures';
+import {
+  KEY,
+  actor,
+  configurePush,
+  engineProject,
+  failedJob,
+  webhookServer,
+} from '../../../packages/core/test/engine-fixtures';
 import { resetDb } from '../../../packages/core/test/fixtures';
 import { startWorker, type RunningWorker } from '../src/worker';
 
@@ -53,6 +60,28 @@ afterAll(async () => {
 });
 
 describe('worker engine (real BullMQ)', () => {
+  it('raises an alert when a reported job dead-letters (outbox → alert check → in-app inbox)', async () => {
+    const { project, ctx } = await engineProject(db);
+    await db.alertRule.create({
+      data: {
+        projectId: project.id,
+        name: 'Out of retries',
+        type: 'RETRY_EXHAUSTION',
+        threshold: 1,
+        windowMinutes: 5,
+        cooldownMinutes: 15,
+      },
+    });
+    await worker();
+    const job = await failedJob(db, ctx);
+    await waitFor(async () => (await db.notification.count()) === 1);
+    expect(await db.notification.findFirstOrThrow()).toMatchObject({
+      projectId: project.id,
+      link: expect.stringContaining(job.id),
+    });
+    expect(await db.alertDelivery.findFirstOrThrow()).toMatchObject({ channel: 'IN_APP', status: 'SENT' });
+  });
+
   it('runs a submitted job through outbox, queue and webhook', async () => {
     const hook = await webhookServer(() => ({ status: 200, body: '{"ok":1}' }));
     try {

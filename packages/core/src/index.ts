@@ -30,3 +30,7 @@ export * from './recovery/maintenance';
 export * from './recovery/settings';
 export * from './realtime';
 export * from './jobs/overview';
+export * from './analytics/rollup';
+export * from './analytics/query';
+export * from './alerts/engine';
+export * from './alerts/rules';

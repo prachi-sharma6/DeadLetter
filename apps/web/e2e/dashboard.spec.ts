@@ -161,6 +161,48 @@ test('a retry policy can be created and shows its delays', async () => {
   await expectAccessible(page, 'policies');
 });
 
+test('analytics charts the reported jobs and exports CSV', async () => {
+  await page.goto(`${projectUrl}/analytics`);
+  await expect(page.getByRole('heading', { name: 'Analytics', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Succeeded and failed jobs over time' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'emails' }).first()).toBeVisible();
+  await expectAccessible(page, 'analytics');
+  await page.getByRole('button', { name: 'Last hour' }).click();
+  await expect(page).toHaveURL(/range=1h/);
+  const href = await page.getByRole('link', { name: 'Export CSV' }).getAttribute('href');
+  const csv = await page.request.get(href!);
+  expect(csv.status()).toBe(200);
+  expect(await csv.text()).toMatch(/^bucket,created,succeeded,/);
+});
+
+test('an alert rule can be created and tested, and the alert reaches the bell', async () => {
+  await page.goto(`${projectUrl}/alerts`);
+  await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'New rule' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New alert rule' });
+  await dialog.getByLabel('Alert me when').selectOption({ label: 'A job fails' });
+  await expect(dialog.getByText('Any job that ends FAILED or DEAD_LETTER.')).toBeVisible();
+  await expectAccessible(page, 'alert rule form');
+  await dialog.getByRole('button', { name: 'Create rule' }).click();
+  await expect(page.getByText('A job fails ·')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Send test of A job fails' }).click();
+  const result = page.getByRole('dialog', { name: 'Test of “A job fails”' });
+  await expect(result.getByText('sent')).toBeVisible();
+  await result.getByRole('button', { name: 'Done' }).click();
+  await expect(
+    page.getByRole('table', { name: 'Alert deliveries' }).getByText('Test alert: A job fails'),
+  ).toBeVisible();
+  await expectAccessible(page, 'alerts');
+
+  await page.getByRole('button', { name: /^Alerts, \d+ unread$/ }).click();
+  const inbox = page.getByRole('region', { name: 'Recent alerts' });
+  await expect(inbox.getByText('Test alert: A job fails')).toBeVisible();
+  await expectAccessible(page, 'alert inbox');
+  await inbox.getByRole('button', { name: 'Mark all read' }).click();
+  await expect(page.getByRole('button', { name: 'Alerts', exact: true })).toBeVisible();
+});
+
 test('other project pages render and are accessible', async () => {
   for (const [path, heading] of [
     ['/errors', 'Errors'],
@@ -205,6 +247,9 @@ test('the dark theme is accessible too', async () => {
   await expectAccessible(page, 'overview (dark)');
   await page.goto(`${projectUrl}/jobs`);
   await expectAccessible(page, 'jobs (dark)');
+  await page.goto(`${projectUrl}/analytics`);
+  await expect(page.getByRole('img', { name: 'Succeeded and failed jobs over time' })).toBeVisible();
+  await expectAccessible(page, 'analytics (dark)');
   await page.getByRole('button', { name: 'Light theme' }).click();
 });
 

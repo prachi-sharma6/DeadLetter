@@ -65,6 +65,8 @@ void (async () => {
               webhookTimeoutMs: config.WEBHOOK_TIMEOUT_MS,
               allowPrivateNetworks: config.WEBHOOK_ALLOW_PRIVATE_NETWORKS,
               concurrency: config.WORKER_CONCURRENCY,
+              mailer: identity.mailer,
+              appOrigin: config.APP_ORIGIN,
             },
           }),
         {

@@ -49,6 +49,29 @@ async function setup(t: TestApp) {
   const bulkA = await t.db.bulkOperation.create({
     data: { projectId: projA.id, kind: 'RETRY', status: 'SUCCEEDED', actor: 'user:x' },
   });
+  const groupA = await t.db.errorGroup.create({
+    data: {
+      projectId: projA.id,
+      fingerprint: 'victim',
+      title: 'E: boom',
+      errorType: 'E',
+      normalizedMessage: 'boom',
+      stackSignature: '',
+      jobType: 'charge',
+      queueName: 'default',
+      sampleMessage: 'boom',
+    },
+  });
+  const ruleA = await t.db.alertRule.create({
+    data: {
+      projectId: projA.id,
+      name: 'victim rule',
+      type: 'CRITICAL_FAILURE',
+      threshold: 1,
+      windowMinutes: 5,
+      cooldownMinutes: 5,
+    },
+  });
 
   const projB = (await b.client.post(`/api/orgs/${b.orgId}/projects`).send({ name: 'Attacker project' })).body.data;
   const membershipB = await t.db.membership.findFirstOrThrow({ where: { orgId: b.orgId } });
@@ -67,6 +90,8 @@ async function setup(t: TestApp) {
       policyId: policyA.id as string,
       bulkId: bulkA.id,
       queueId: queueA.id,
+      groupId: groupA.id,
+      ruleId: ruleA.id,
     },
     attacker: { orgId: b.orgId, projectId: projB.id, membershipId: membershipB.id },
   };
@@ -92,7 +117,19 @@ const call = (client: ReturnType<TestApp['client']>, r: RouteDef, path: string) 
 
 describe('route registry', () => {
   it('has a fixture for every id parameter, so no tenant route goes untested', () => {
-    const known = ['orgId', 'projectId', 'membershipId', 'inviteId', 'keyId', 'jobId', 'policyId', 'bulkId', 'queueId'];
+    const known = [
+      'orgId',
+      'projectId',
+      'membershipId',
+      'inviteId',
+      'keyId',
+      'jobId',
+      'policyId',
+      'bulkId',
+      'queueId',
+      'groupId',
+      'ruleId',
+    ];
     for (const r of tenantRoutes) for (const [, p] of r.path.matchAll(/:(\w+)/g)) expect(known, label(r)).toContain(p);
   });
 
@@ -125,12 +162,17 @@ describe('outsiders (another organization) get 404 on every tenant route', () =>
     expect((await t.db.queue.findUniqueOrThrow({ where: { id: ctx.victim.queueId } })).paused).toBe(false);
     expect(await t.db.recoveryOperation.count()).toBe(0);
     expect(await t.db.job.count()).toBe(1); // no replay copies were created
+    expect(await t.db.alertRule.findUniqueOrThrow({ where: { id: ctx.victim.ruleId } })).toMatchObject({
+      name: 'victim rule',
+      lastTriggeredAt: null,
+    });
+    expect(await t.db.alertDelivery.count()).toBe(0);
   });
 });
 
 describe("an admin cannot reach another organization's objects through their own organization", () => {
   const withSecondaryId = tenantRoutes.filter((r) =>
-    /:(membershipId|inviteId|keyId|jobId|policyId|bulkId|queueId)/.test(r.path),
+    /:(membershipId|inviteId|keyId|jobId|policyId|bulkId|queueId|groupId|ruleId)/.test(r.path),
   );
   it.each(withSecondaryId.map((r) => [label(r), r] as const))('%s', async (_name, r) => {
     // Attacker's own org/project in the URL, the victim's member/invite/key id in the second slot.

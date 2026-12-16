@@ -17,6 +17,9 @@ import { errorIdentity } from '../fingerprint';
 import { canonicalJson, sha256Hex, uuidv7 } from '../ids';
 import { consumeDailyJobQuota } from '../quota';
 import { notifyJobChange } from '../realtime';
+import { addStats, type StatsDelta } from '../analytics/rollup';
+import { addOutboxMessages } from '../outbox';
+import { ALERT_TOPIC } from '../recovery/dispatch';
 import {
   cancelOpenCommands,
   endRun,
@@ -266,6 +269,8 @@ async function apply(
   const update: Prisma.JobUpdateManyMutationInput = {};
   const eventData: Record<string, unknown> = {};
   let message: string;
+  /** Duration that was actually measured: reported by the client, or timed from a recorded start. */
+  let measuredMs: number | undefined;
 
   if (event.job.maxAttempts !== undefined) update.maxAttempts = event.job.maxAttempts;
 
@@ -303,6 +308,7 @@ async function apply(
         where: { jobId_attemptNumber: { jobId: job.id, attemptNumber } },
         select: { status: true, startedAt: true },
       });
+      const startedKnown = row !== null;
       // An attempt DeadLetter dispatched is owned by DeadLetter: the project's retry policy decides what follows a
       // failure, whatever the executor says. Attempts the customer's runtime started on its own stay its decision.
       const owned = job.dispatchedAttempt === attemptNumber;
@@ -356,6 +362,9 @@ async function apply(
         eventData,
         attemptMeta,
       );
+      if (ev.type !== 'job.started' && (ev.durationMs !== undefined || startedKnown)) {
+        measuredMs = typeof eventData.durationMs === 'number' ? eventData.durationMs : undefined;
+      }
       if (owned && current && ev.type !== 'job.started') {
         if (retryAt) {
           Object.assign(
@@ -385,6 +394,30 @@ async function apply(
   }
 
   if (status !== job.status) update.status = status;
+
+  // Analytics rollup, in the same transaction: counted once, only when the event moved the job (not for late or
+  // repeated events, which carry a note).
+  const delta: StatsDelta = {};
+  if (created) delta.created = 1;
+  if (!note && event.type === 'job.succeeded') delta.succeeded = 1;
+  if (!note && event.type === 'job.failed') {
+    delta.failed = 1;
+    if (status === 'RETRYING') delta.retried = 1;
+    else if (status === 'FAILED' || status === 'DEAD_LETTER') delta.deadLettered = 1;
+  }
+  if ((delta.succeeded || delta.failed) && measuredMs !== undefined) delta.durationMs = measuredMs;
+  await addStats(tx, { projectId: ctx.projectId, at, queueName: job.queueName, jobType: job.type }, delta);
+
+  // Alert rules react to jobs that end in failure; the worker evaluates them (never inside this transaction's work).
+  if (status !== job.status && (status === 'FAILED' || status === 'DEAD_LETTER')) {
+    await addOutboxMessages(tx, [
+      {
+        topic: ALERT_TOPIC,
+        payload: { kind: 'job.failed', projectId: ctx.projectId, jobId: job.id, status },
+        dedupeKey: `alert.${job.id}.${status}.${attemptNumber ?? 0}`,
+      },
+    ]);
+  }
   if (Object.keys(update).length > 0) {
     // Compare-and-swap on version as well as the row lock: a write that bypassed the lock would be caught here.
     const r = await tx.job.updateMany({

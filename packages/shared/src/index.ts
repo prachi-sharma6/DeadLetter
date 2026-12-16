@@ -11,3 +11,4 @@ export * from './schemas/auth';
 export * from './schemas/orgs';
 export * from './schemas/ingest';
 export * from './schemas/recovery';
+export * from './schemas/alerts';

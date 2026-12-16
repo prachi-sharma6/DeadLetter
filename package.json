@@ -34,7 +34,8 @@
     "db:migrate": "npm run migrate:dev -w @deadletter/db",
     "db:deploy": "npm run migrate:deploy -w @deadletter/db",
     "db:migrate:test": "npm run migrate:test -w @deadletter/db",
-    "build:sdk": "npm run build -w @deadletter/sdk"
+    "build:sdk": "npm run build -w @deadletter/sdk",
+    "bench": "tsx packages/core/bench/dashboard.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "20.5.3",

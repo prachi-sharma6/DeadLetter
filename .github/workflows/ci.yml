@@ -57,6 +57,8 @@ jobs:
         run: npm run test:coverage
       - name: Integration tests (Postgres + Redis)
         run: npm run test:integration
+      - name: Dashboard query benchmark (100k jobs, every query under 300 ms p95)
+        run: npm run bench
       - name: Build
         run: npm run build
       - name: Dashboard end-to-end and accessibility tests (Playwright + axe, production build)

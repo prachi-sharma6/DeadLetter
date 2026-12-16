@@ -127,8 +127,20 @@ export async function pruneRetention(db: PrismaClient, now = new Date()) {
     db.session.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 86_400_000) } } }),
     db.emailToken.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 86_400_000) } } }),
   ]);
+  // Rollups and alert history outlive jobs: hourly rows feed the 30-day charts, minute rows only the last day and
+  // alert windows (at most 24 h), so they go after a week.
+  const month = new Date(now.getTime() - 30 * 86_400_000);
+  const [minutes, hours, notifications, deliveries] = await Promise.all([
+    db.jobStatsMinute.deleteMany({ where: { bucket: { lt: new Date(now.getTime() - 7 * 86_400_000) } } }),
+    db.jobStatsHour.deleteMany({ where: { bucket: { lt: new Date(now.getTime() - 32 * 86_400_000) } } }),
+    db.notification.deleteMany({ where: { createdAt: { lt: month } } }),
+    db.alertDelivery.deleteMany({ where: { createdAt: { lt: month } } }),
+  ]);
   return {
     jobs,
+    stats: minutes.count + hours.count,
+    notifications: notifications.count,
+    alertDeliveries: deliveries.count,
     outbox,
     idempotency: idempotency.count,
     commands: commands.count,

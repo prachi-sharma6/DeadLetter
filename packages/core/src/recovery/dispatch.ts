@@ -4,6 +4,7 @@ import { addOutboxMessages } from '../outbox';
 /** Outbox/BullMQ topics handled by the worker. */
 export const ATTEMPT_TOPIC = 'attempt.dispatch';
 export const BULK_TOPIC = 'bulk.run';
+export const ALERT_TOPIC = 'alert.check';
 
 export type DispatchTrigger = 'INITIAL' | 'AUTO_RETRY' | 'MANUAL_RETRY' | 'REPLAY';
 

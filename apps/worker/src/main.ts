@@ -1,3 +1,4 @@
+import { DisabledMailer, ResendMailer } from '@deadletter/core';
 import { createDb } from '@deadletter/db';
 import { createLogger, installCrashHandlers, installGracefulShutdown } from '@deadletter/runtime';
 import { loadWorkerConfig } from './config';
@@ -19,6 +20,8 @@ const worker = await startWorker({
     webhookTimeoutMs: config.WEBHOOK_TIMEOUT_MS,
     allowPrivateNetworks: config.WEBHOOK_ALLOW_PRIVATE_NETWORKS,
     concurrency: config.WORKER_CONCURRENCY,
+    mailer: config.RESEND_API_KEY ? new ResendMailer(config.RESEND_API_KEY, config.EMAIL_FROM) : new DisabledMailer(),
+    appOrigin: config.APP_ORIGIN,
   },
 });
 

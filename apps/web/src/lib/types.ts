@@ -73,3 +73,11 @@ export interface Page<T> {
   items: T[];
   nextCursor: string | null;
 }
+
+export type Analytics = Out<typeof core.projectAnalytics>;
+export type AnalyticsPoint = Analytics['series'][number];
+export type ErrorTrend = Out<typeof core.errorGroupTrend>;
+export type AlertRule = Out<typeof core.publicAlertRule>;
+export type AlertDeliveryPage = Out<typeof core.listAlertDeliveries>;
+export type AlertSettings = Out<typeof core.alertSettings>;
+export type Notifications = Out<typeof core.listNotifications>;

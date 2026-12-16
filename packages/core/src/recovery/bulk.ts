@@ -3,7 +3,7 @@ import type { JobFilter } from '@deadletter/shared';
 import { writeAudit } from '../audit';
 import { DomainError, InvalidStateError, NotFoundError } from '../errors';
 import { addOutboxMessages } from '../outbox';
-import { BULK_TOPIC } from './dispatch';
+import { ALERT_TOPIC, BULK_TOPIC } from './dispatch';
 import { cancelJob, retryJob, type RecoveryActor, type RecoveryScope } from './operations';
 
 export const BULK_CHUNK = 50;
@@ -171,6 +171,15 @@ export async function runBulkChunk(db: PrismaClient, bulkId: string, chunk = BUL
     if (more) {
       await addOutboxMessages(tx, [
         { topic: BULK_TOPIC, payload: { bulkId }, dedupeKey: `bulk.${bulkId}.${op.processed + jobs.length}` },
+      ]);
+    } else {
+      // "Recovery complete" alert rules hear about it.
+      await addOutboxMessages(tx, [
+        {
+          topic: ALERT_TOPIC,
+          payload: { kind: 'recovery.complete', projectId: op.projectId, bulkId },
+          dedupeKey: `alert.bulk.${bulkId}`,
+        },
       ]);
     }
   });

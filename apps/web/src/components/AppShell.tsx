@@ -4,6 +4,8 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } 
 import {
   Activity,
   AlertTriangle,
+  BarChart3,
+  BellRing,
   BookOpen,
   Building2,
   Cpu,
@@ -28,6 +30,7 @@ import { api, errorMessage } from '../lib/api';
 import { useLiveUpdates, type LiveState } from '../lib/live';
 import { can, lastProject, projectPath, rememberProject, useMe, useOrgProjects, useScope } from '../lib/session';
 import { setTheme, useTheme, type ThemeChoice } from '../lib/theme';
+import { NotificationBell } from './Notifications';
 import { Button, Loading, useToast } from './ui';
 
 /** Pages behind sign-in. Unknown sessions are sent to /login and come back to where they were. */
@@ -207,6 +210,12 @@ export function AppShell() {
           <NavItem to={p('/errors')} icon={<AlertTriangle />}>
             Errors
           </NavItem>
+          <NavItem to={p('/analytics')} icon={<BarChart3 />}>
+            Analytics
+          </NavItem>
+          <NavItem to={p('/alerts')} icon={<BellRing />}>
+            Alerts
+          </NavItem>
           <NavItem to={p('/queues')} icon={<FolderKanban />}>
             Queues
           </NavItem>
@@ -302,6 +311,7 @@ export function AppShell() {
           </Button>
           <div className="ml-auto flex items-center gap-3">
             {projectId && <LiveBadge state={live} />}
+            {projectId && <NotificationBell />}
             <ThemeSwitch />
           </div>
         </header>

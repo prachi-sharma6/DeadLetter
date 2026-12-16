@@ -1,10 +1,25 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Button, EmptyState, ErrorState, Loading, PageHeader } from '../components/ui';
+import { Sparkline } from '../components/Charts';
+import { Badge, Button, EmptyState, ErrorState, Loading, PageHeader } from '../components/ui';
 import { api, qs } from '../lib/api';
 import { dateTime, number, timeAgo } from '../lib/format';
 import { projectPath, useScope } from '../lib/session';
-import type { ErrorGroupList } from '../lib/types';
+import type { ErrorGroupList, ErrorTrend } from '../lib/types';
+
+/** Failures per hour over the last 24 hours. Not keyed under the project, so live updates don't refetch 30 trends. */
+function Trend({ projectId, groupId }: { projectId: string; groupId: string }) {
+  const trend = useQuery({
+    queryKey: ['error-trend', projectId, groupId],
+    queryFn: () => api<ErrorTrend>(`/projects/${projectId}/error-groups/${groupId}/trend?range=24h`),
+    staleTime: 5 * 60_000,
+  });
+  if (!trend.data) return <span className="inline-block h-7 w-[120px]" />;
+  // 15-minute buckets → hourly bars, easier to read at this size
+  const hourly: number[] = [];
+  trend.data.points.forEach((p, i) => (hourly[Math.floor(i / 4)] = (hourly[Math.floor(i / 4)] ?? 0) + p.count));
+  return <Sparkline values={hourly} label={`Failures per hour, last 24 hours: ${hourly.join(', ')}`} />;
+}
 
 /**
  * Failures grouped by error: same type, same message once ids and numbers are normalized, same code path, same job
@@ -41,17 +56,27 @@ export default function Errors() {
           <li key={g.id} className="card p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="font-mono text-sm font-semibold break-words">{g.title}</h2>
+                <h2 className="font-mono text-sm font-semibold break-words">
+                  {g.title} {g.isNew && <Badge tone="info">new</Badge>} {g.rising && <Badge tone="bad">rising</Badge>}
+                </h2>
                 <p className="mt-1 text-xs text-muted">
                   {g.queueName} · {g.jobType} · first seen {timeAgo(g.firstSeenAt)} · last seen{' '}
                   <time title={dateTime(g.lastSeenAt)}>{timeAgo(g.lastSeenAt)}</time>
                 </p>
               </div>
-              <div className="text-right text-sm">
-                <p>
-                  <span className="font-semibold">{number(g.occurrences)}</span> failures
-                </p>
-                <p className="text-xs text-muted">{number(g.jobs)} jobs</p>
+              <div className="flex items-start gap-4 text-right text-sm">
+                <div>
+                  <Trend projectId={projectId} groupId={g.id} />
+                  <p className="text-xs text-muted">
+                    {number(g.last24h)} in 24h (before: {number(g.prev24h)})
+                  </p>
+                </div>
+                <div>
+                  <p>
+                    <span className="font-semibold">{number(g.occurrences)}</span> failures
+                  </p>
+                  <p className="text-xs text-muted">{number(g.jobs)} jobs</p>
+                </div>
               </div>
             </div>
             <p className="mt-3 font-mono text-xs break-words text-muted">{g.sampleMessage}</p>

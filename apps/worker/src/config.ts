@@ -15,6 +15,11 @@ export const workerEnvSchema = z.object({
   DATABASE_CA_CERT: z.string().includes('BEGIN CERTIFICATE', { message: 'must be a PEM certificate' }).optional(),
   REDIS_URL: z.url().refine((u) => /^rediss?:\/\//.test(u), 'must be a redis:// or rediss:// URL'),
   GIT_SHA: z.string().default('dev'),
+  /** Dashboard origin, for links in alerts (e.g. https://deadletter.onrender.com). */
+  APP_ORIGIN: z.url().default('http://localhost:5173'),
+  /** Alert emails; without a key, email alerts are recorded as not configured. */
+  RESEND_API_KEY: z.string().startsWith('re_').optional(),
+  EMAIL_FROM: z.string().min(3).default('DeadLetter <onboarding@resend.dev>'),
   ...engineEnvShape,
 });
 

@@ -1,6 +1,6 @@
 # DeadLetter: production plan
 
-Status: **approved**. Phases 0–5 done and deployed (https://deadletter.onrender.com); Phase 6 next.
+Status: **approved**. Phases 0–6 done and deployed (https://deadletter.onrender.com); Phase 7 next.
 Date: 2026-11-21. Free-tier facts below were checked on this date and change often; each phase that depends on one re-checks it.
 
 ---
@@ -170,6 +170,7 @@ Size key: **S** ≈ 1–2 working sessions, **M** ≈ 3–5, **L** ≈ 6+. Each 
 - Alerts: rule types, cooldown, de-duplication, delivery log, in-app + email (Resend) + Slack (incoming webhook per org, stored encrypted).
 - Audit log with filters. Optional AI analysis (off by default, redacted input, facts vs hypotheses).
 - **Exit:** a 100k-job synthetic dataset keeps dashboard queries under 300 ms p95 on the free database.
+- **Done 2026-12-16** ([ADR 0015](docs/adr/0015-alerts-and-analytics.md)). Changes: Slack webhook is per project, not per org; rollups have minute and hour tiers; `npm run bench` (100k jobs, every query under 300 ms p95) runs in CI, against CI and local Postgres rather than the deployed database, which it would wipe. **Deferred:** AI analysis, because it needs a paid API key and this deployment is free-tier only. The audit log filters shipped in Phase 5.
 
 ### Phase 7: Hardening (M)
 

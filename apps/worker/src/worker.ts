@@ -2,7 +2,13 @@ import os from 'node:os';
 import { DelayedError, Queue, Worker, type Job } from 'bullmq';
 import { assertUtcSession, pingDb, type PrismaClient } from '@deadletter/db';
 import {
+  ALERT_TOPIC,
   ATTEMPT_TOPIC,
+  evaluatePeriodicAlerts,
+  onJobFailed,
+  onRecoveryComplete,
+  type AlertDeps,
+  type Mailer,
   BULK_TOPIC,
   expireCommands,
   parseEncryptionKey,
@@ -34,6 +40,7 @@ export const MAINTENANCE_SCHEDULES = {
   reconcile: 30_000,
   commands: 15_000,
   retention: 60 * 60_000,
+  alerts: 60_000,
 } as const;
 
 export interface EngineOptions {
@@ -43,6 +50,10 @@ export interface EngineOptions {
   allowPrivateNetworks?: boolean;
   /** Queue messages handled at once by this process. */
   concurrency?: number;
+  /** Sends alert emails (Resend in production); without it email alerts are logged as NOT_CONFIGURED. */
+  mailer?: Mailer;
+  /** Public origin of the dashboard, for links in alerts. */
+  appOrigin?: string;
 }
 
 export interface WorkerDeps {
@@ -80,6 +91,13 @@ export async function startWorker({ db, redisUrl, logger, version, engine = {} }
     const score = await redis.zscore(WORKERS_KEY, id);
     return score !== null && Number(score) > Date.now() - WORKER_STALE_MS;
   };
+  const alertDeps: AlertDeps = {
+    db,
+    mailer: engine.mailer,
+    encryptionKey: engine.encryptionKey ? parseEncryptionKey(engine.encryptionKey) : undefined,
+    appOrigin: engine.appOrigin ?? 'http://localhost:5173',
+    allowPrivateNetworks: engine.allowPrivateNetworks,
+  };
   const exec: ExecutorDeps = {
     db,
     workerId,
@@ -108,6 +126,14 @@ export async function startWorker({ db, redisUrl, logger, version, engine = {} }
         return r;
       }
       if (job.name === BULK_TOPIC) return runBulkChunk(db, (job.data as { bulkId: string }).bulkId);
+      if (job.name === ALERT_TOPIC) {
+        const m = job.data as { kind: string; projectId: string; jobId?: string; status?: string; bulkId?: string };
+        if (m.kind === 'job.failed')
+          return onJobFailed(alertDeps, m as { projectId: string; jobId: string; status: string });
+        if (m.kind === 'recovery.complete')
+          return onRecoveryComplete(alertDeps, m as { projectId: string; bulkId: string });
+        return null;
+      }
       log.warn({ name: job.name }, 'unknown job type; ignored');
       return null;
     },
@@ -141,6 +167,11 @@ export async function startWorker({ db, redisUrl, logger, version, engine = {} }
         return { redispatched, recovered };
       }
       if (job.name === 'commands') return expireCommands(db);
+      if (job.name === 'alerts') {
+        const fired = await evaluatePeriodicAlerts(alertDeps);
+        if (fired) log.info({ fired }, 'alerts fired');
+        return { fired };
+      }
       if (job.name === 'retention') {
         const r = await pruneRetention(db);
         log.info(r, 'retention');

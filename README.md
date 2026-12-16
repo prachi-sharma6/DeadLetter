@@ -2,15 +2,15 @@
 
 Monitor, inspect, debug, retry and recover failed background jobs.
 
-> **Status: Phases 0–5 done** (accounts and teams, ingestion API and SDK, recovery engine, and the dashboard). Live at
-> https://deadletter.onrender.com. Next: alerts and analytics (Phase 6). See [PLAN.md](PLAN.md).
+> **Status: Phases 0–6 done** (accounts and teams, ingestion API and SDK, recovery engine, dashboard, and alerts,
+> analytics and error trends). Live at https://deadletter.onrender.com. See [PLAN.md](PLAN.md) for what is next.
 
 ## Repository layout
 
 | Path               | What                                                                     |
 | ------------------ | ------------------------------------------------------------------------ |
 | `apps/api`         | Express API; in production it also serves the built web app (one origin) |
-| `apps/worker`      | Background worker (queue processing arrives in Phase 4)                  |
+| `apps/worker`      | Background worker: retries, webhooks, alerts, maintenance                |
 | `apps/web`         | React + Vite + Tailwind dashboard                                        |
 | `packages/shared`  | Pure TypeScript shared by every app (validation, domain logic)           |
 | `packages/runtime` | Node helpers: logging, Redis, graceful shutdown, timeouts                |
@@ -40,15 +40,16 @@ Open <http://localhost:5173>. The page shows live database, Redis and worker sta
 
 ## Scripts
 
-| Command                                  | Does                                                        |
-| ---------------------------------------- | ----------------------------------------------------------- |
-| `npm run dev`                            | API + worker + web with reload                              |
-| `npm run build`                          | Compile API/worker (tsup) and web (Vite) to `dist/`         |
-| `npm run start:api` / `start:worker`     | Run the compiled output (what production runs)              |
-| `npm run lint` / `typecheck` / `format`  | ESLint (type-aware), `tsc -b`, Prettier                     |
-| `npm test`                               | Unit + integration tests                                    |
-| `npm run test:unit` / `test:integration` | Integration tests need Postgres + Redis from `.env.test`    |
-| `npm run audit:prod`                     | Fail on high-severity advisories in production dependencies |
+| Command                                  | Does                                                         |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| `npm run dev`                            | API + worker + web with reload                               |
+| `npm run build`                          | Compile API/worker (tsup) and web (Vite) to `dist/`          |
+| `npm run start:api` / `start:worker`     | Run the compiled output (what production runs)               |
+| `npm run lint` / `typecheck` / `format`  | ESLint (type-aware), `tsc -b`, Prettier                      |
+| `npm test`                               | Unit + integration tests                                     |
+| `npm run test:unit` / `test:integration` | Integration tests need Postgres + Redis from `.env.test`     |
+| `npm run bench`                          | 100k-job dashboard query benchmark (wipes the test database) |
+| `npm run audit:prod`                     | Fail on high-severity advisories in production dependencies  |
 
 ## Reporting jobs from your app
 

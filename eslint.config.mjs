@@ -53,6 +53,9 @@ export default tseslint.config(
     },
   },
   { files: ['**/*.{js,mjs,cjs}'], ...tseslint.configs.disableTypeChecked },
-  { files: ['packages/db/scripts/**', 'packages/sdk/scripts/**', 'examples/**'], rules: { 'no-console': 'off' } },
+  {
+    files: ['packages/db/scripts/**', 'packages/sdk/scripts/**', 'packages/core/bench/**', 'examples/**'],
+    rules: { 'no-console': 'off' },
+  },
   prettier,
 );

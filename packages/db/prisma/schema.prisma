@@ -246,6 +246,8 @@ model Project {
   webhookUrl             String?
   /// AES-256-GCM ciphertext (packages/core crypto); never stored or logged in clear text
   webhookSecretEnc       String?
+  /// Slack incoming-webhook URL for alerts, AES-256-GCM encrypted like the webhook secret (it is a credential)
+  slackWebhookEnc        String?
   redactKeys             String[]     @default([])
   replayCompletedAllowed Boolean      @default(false)
   createdAt              DateTime     @default(now()) @db.Timestamptz(3)
@@ -353,6 +355,8 @@ model Job {
   @@unique([projectId, externalId])
   @@index([projectId, createdAt(sort: Desc)])
   @@index([projectId, status, createdAt(sort: Desc)])
+  /// recent failures and "failed in the last 24 h" on the dashboard
+  @@index([projectId, status, updatedAt(sort: Desc)])
   @@index([queueId, status])
   @@index([projectId, type])
   @@index([errorGroupId])
@@ -617,8 +621,26 @@ model JobStatsMinute {
   durationMsSum BigInt   @default(0)
   durationCount Int      @default(0)
 
+  /// the primary key starts with (projectId, bucket), so range scans need no extra index
   @@id([projectId, bucket, queueName, jobType])
-  @@index([projectId, bucket])
+}
+
+/// Hourly rollup, maintained alongside the minute one; 7- and 30-day charts read it.
+model JobStatsHour {
+  projectId     String   @db.Uuid
+  bucket        DateTime @db.Timestamptz(3)
+  queueName     String
+  jobType       String
+  created       Int      @default(0)
+  succeeded     Int      @default(0)
+  failed        Int      @default(0)
+  retried       Int      @default(0)
+  deadLettered  Int      @default(0)
+  durationMsSum BigInt   @default(0)
+  durationCount Int      @default(0)
+
+  /// the primary key starts with (projectId, bucket), so range scans need no extra index
+  @@id([projectId, bucket, queueName, jobType])
 }
 
 model AlertRule {
