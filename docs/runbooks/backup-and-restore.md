@@ -70,11 +70,12 @@ was down, so jobs reported during the outage reappear.
 
 ## Drill results
 
-| Date       | Where                           | Tables | Rows  | Dump   | Backup | Restore (decrypt + pg_restore + verify) |
-| ---------- | ------------------------------- | ------ | ----- | ------ | ------ | --------------------------------------- |
-| 2026-12-16 | Local Postgres 17 (dev data)    | 29     | 1,487 | 130 KB | 1.4 s  | 6.7 s (0.3 + 0.9 + 5.4)                 |
-| 2026-12-16 | Negative test: count tampered   | 29     |       |        |        | failed as expected (`Job: 500 vs 12`)   |
-| 2026-12-16 | Negative test: wrong passphrase |        |       |        |        | refused: "could not decrypt"            |
+| Date       | Where                           | Tables | Rows  | Dump   | Backup | Restore (decrypt + pg_restore + verify)   |
+| ---------- | ------------------------------- | ------ | ----- | ------ | ------ | ----------------------------------------- |
+| 2026-12-16 | **Production** (GitHub Actions) | 29     | 655   | 105 KB | 24 s   | 0.4 s (pg_restore 137 ms + verify 267 ms) |
+| 2026-12-16 | Local Postgres 17 (dev data)    | 29     | 1,487 | 130 KB | 1.4 s  | 6.7 s (0.3 + 0.9 + 5.4)                   |
+| 2026-12-16 | Negative test: count tampered   | 29     |       |        |        | failed as expected (`Job: 500 vs 12`)     |
+| 2026-12-16 | Negative test: wrong passphrase |        |       |        |        | refused: "could not decrypt"              |
 
 Nightly results are on each workflow run's summary page; add a row here after any real restore.
 

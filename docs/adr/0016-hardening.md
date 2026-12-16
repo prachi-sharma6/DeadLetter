@@ -19,8 +19,8 @@ must stay on free services that need no card.
 - **A Node load script instead of k6.** `npm run load` speaks the API like the SDK (batches, ids, resends with
   `Retry-After`), checks that nothing was lost, and needs no extra binary.
 - **Free-plan throughput is CPU-bound, so tune CPU and shed load.**
-  - The free instance (0.1 CPU) managed 28 events/s before tuning. `--single-threaded-gc` and one duplicate check
-    per batch cut CPU per event by 32%.
+  - The free instance (0.1 CPU) managed 28 events/s before tuning, with the dashboard frozen meanwhile.
+    `--single-threaded-gc` and one duplicate check per batch cut CPU per event by 32%.
   - A small concurrency gate on ingestion returns `503` + `Retry-After` when saturated, so ingestion can never starve
     the dashboard. The SDK already keeps and resends events, so shedding delays events but does not lose them.
   - The pool size stays at 5 (Supabase's session pooler allows 15).
@@ -42,7 +42,8 @@ must stay on free services that need no card.
 
 **Consequences.**
 
-- Sustained ingestion above ~50 events/s needs a paid instance. Below that, bursts are absorbed and nothing is lost.
+- The free instance sustains about 20 events/s live (the plan's example target of 50 events/s is not reachable on
+  0.1 CPU). Bursts above that are delayed, never lost, and the dashboard stays usable. More needs a paid instance.
 - Under heavy storage pressure, history is shorter than the plan promises; the worker logs a warning when that
   happens.
 - Backup artifacts are publicly downloadable but encrypted. The passphrase is in GitHub secrets and must also be kept

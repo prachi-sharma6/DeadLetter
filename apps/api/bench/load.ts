@@ -93,7 +93,9 @@ async function run(projectId: string, key: string) {
   let rejected = 0;
   let duplicates = 0;
   const inFlight = new Set<Promise<void>>();
+  const delivery: number[] = []; // per batch: from the first try until accepted
   const send = async (batch: object[]) => {
+    const first = performance.now();
     for (let attempt = 1; ; attempt++) {
       const t0 = performance.now();
       const res = await fetch(`${BASE}/v1/events/batch`, {
@@ -109,11 +111,14 @@ async function run(projectId: string, key: string) {
         accepted += d.accepted;
         rejected += d.rejected;
         duplicates += d.duplicates;
+        delivery.push(performance.now() - first);
         return;
       }
       // Like the SDK: back off and resend the same events (their ids make the resend safe).
-      // The SDK keeps unsent events in memory and keeps trying; give up only after a long time.
-      if (attempt >= 30) throw new Error(`batch lost after 30 attempts (last status ${code})`);
+      // The SDK keeps unsent events in memory (10,000 by default) and keeps trying; give up only after 10 minutes.
+      if (performance.now() - first > 600_000) {
+        throw new Error(`batch not accepted within 10 minutes (${attempt} attempts, last status ${code})`);
+      }
       const retryAfter = Number(res?.headers.get('retry-after'));
       await new Promise((r) => setTimeout(r, retryAfter > 0 ? retryAfter * 1000 : 500 * attempt));
     }
@@ -145,18 +150,25 @@ async function run(projectId: string, key: string) {
       inFlight.add(p);
     }
   }
-  await Promise.all(inFlight);
-  probing = false;
-  await probe;
+  try {
+    await Promise.all(inFlight);
+  } finally {
+    probing = false; // also on failure, or the timer would keep the process alive
+    await probe;
+  }
   const elapsed = (performance.now() - start) / 1000;
 
   latencies.sort((a, b) => a - b);
+  delivery.sort((a, b) => a - b);
   console.log(
     `sent ${events.length} events in ${elapsed.toFixed(1)} s = ${(events.length / elapsed).toFixed(1)} events/s`,
   );
   console.log(`responses: ${[...statuses].map(([s, n]) => `${s}×${n}`).join(', ')}`);
   console.log(
-    `batch latency ms: p50 ${pct(latencies, 50).toFixed(0)}, p95 ${pct(latencies, 95).toFixed(0)}, p99 ${pct(latencies, 99).toFixed(0)}, max ${latencies.at(-1)!.toFixed(0)}`,
+    `response time ms (every try): p50 ${pct(latencies, 50).toFixed(0)}, p95 ${pct(latencies, 95).toFixed(0)}, p99 ${pct(latencies, 99).toFixed(0)}, max ${latencies.at(-1)!.toFixed(0)}`,
+  );
+  console.log(
+    `delivery (first try until accepted) ms: p50 ${pct(delivery, 50).toFixed(0)}, p95 ${pct(delivery, 95).toFixed(0)}, max ${delivery.at(-1)!.toFixed(0)}`,
   );
   dashboard.sort((a, b) => a - b);
   console.log(
