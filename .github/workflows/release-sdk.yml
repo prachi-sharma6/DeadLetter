@@ -22,6 +22,7 @@ jobs:
           cache: npm
           registry-url: https://registry.npmjs.org
       - run: npm ci
+      - run: npm run db:generate # the webhook test signs with @deadletter/core, which loads the Prisma client
       - name: Tag matches package version
         run: |
           version=$(node -p "require('./packages/sdk/package.json').version")
