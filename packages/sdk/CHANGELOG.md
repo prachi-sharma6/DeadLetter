@@ -13,7 +13,7 @@ Recovery: run DeadLetter retries and replays in your own process.
   own handlers do the same with other queues.
 - `verifyWebhook(secret, headers, rawBody)` checks the signature and freshness of push-mode webhook deliveries.
 
-## 1.0.0 (unreleased)
+## 1.0.0 (never published; its changes ship in 1.1.0)
 
 First release.
 
