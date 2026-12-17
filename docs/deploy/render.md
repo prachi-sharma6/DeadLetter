@@ -106,7 +106,8 @@ Without a custom domain, Brevo sends on your behalf from a `brevosend.com` addre
 
 1. Sign up at <https://uptimerobot.com> (free, no card).
 2. **New monitor:** type **HTTP(s)**, name `DeadLetter`, URL `https://<your-app>.onrender.com/api/health`, interval
-   5 minutes. Alert contact: your email. (`/api/health` answers 503 when the database or Redis is down, so the monitor
+   5 minutes. Alert contact: your email. (UptimeRobot's sign-up wizard also suggests pages such as `/cart` or
+   `/wp-admin`: skip them, DeadLetter has no such pages and the health monitor covers the whole service.) (`/api/health` answers 503 when the database or Redis is down, so the monitor
    catches more than a crashed server.)
 3. **Status pages → New status page:** name `DeadLetter status`, add the monitor, save. Copy its public URL.
 4. In Render → **Environment**, add `STATUS_PAGE_URL` = that URL. The landing page's footer links to it.
