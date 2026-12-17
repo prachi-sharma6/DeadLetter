@@ -209,8 +209,7 @@ published from CI with provenance).
 sign-up, verification email delivered to Gmail and verified, project and API key created, `examples/bullmq-app`
 copied out of the repository and installed from npm, six jobs reported (one dead-lettered, one failed), the dead job
 retried from DeadLetter and completed on attempt 4 through the in-process agent (pull mode), and the `password` field
-stored as `[REDACTED]`. The account was then deleted and its key stops working. Minor follow-up: the recovered job's
-timeline shows "Attempt 4 started" twice.
+stored as `[REDACTED]`. The account was then deleted and its key stops working. The walkthrough also found that the recovered job's timeline showed "Attempt 4 started" twice; fixed in the SDK agent (unreleased, see `packages/sdk/CHANGELOG.md`).
 
 ---
 
