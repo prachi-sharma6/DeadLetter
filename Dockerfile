@@ -33,7 +33,9 @@ RUN npm ci --ignore-scripts=false
 # ---- build web, api, worker; then drop dev dependencies ----
 FROM deps AS build
 COPY . .
-RUN npm run build && npm prune --omit=dev
+# npm keeps a package in an app's own node_modules when the top-level folder holds another version of it (cookie 2 here,
+# Express's cookie 0.7 there), so the runtime images need both. mkdir: an app without such packages has no folder to copy.
+RUN npm run build && npm prune --omit=dev && mkdir -p apps/api/node_modules apps/worker/node_modules
 
 # ---- shared runtime layer ----
 FROM base AS runtime
@@ -46,6 +48,7 @@ USER node
 FROM runtime AS api
 ARG GIT_SHA=
 ENV GIT_SHA=${GIT_SHA} PORT=8080 WEB_DIST_DIR=/app/apps/web/dist
+COPY --from=build --chown=node:node /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=build --chown=node:node /app/apps/api/dist ./apps/api/dist
 COPY --from=build --chown=node:node /app/apps/web/dist ./apps/web/dist
 EXPOSE 8080
@@ -56,6 +59,7 @@ CMD ["node", "--enable-source-maps", "--single-threaded-gc", "apps/api/dist/serv
 FROM runtime AS worker
 ARG GIT_SHA=
 ENV GIT_SHA=${GIT_SHA}
+COPY --from=build --chown=node:node /app/apps/worker/node_modules ./apps/worker/node_modules
 COPY --from=build --chown=node:node /app/apps/worker/dist ./apps/worker/dist
 CMD ["node", "--enable-source-maps", "--single-threaded-gc", "apps/worker/dist/main.js"]
 

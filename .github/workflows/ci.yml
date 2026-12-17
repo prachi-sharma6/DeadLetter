@@ -88,10 +88,10 @@ jobs:
           docker run -d --name api -p 8080:8080 \
             -e DATABASE_URL=postgresql://u:p@127.0.0.1:1/db -e REDIS_URL=redis://127.0.0.1:1 \
             -e APP_ORIGIN=http://localhost:8080 deadletter-api:ci
+          trap 'docker logs api' EXIT # also when a check below fails: the log says why
           for i in $(seq 1 30); do curl -fsS localhost:8080/api/health/live && break; sleep 1; done
           curl -fsS localhost:8080/api/health/live
           curl -fsS -o /dev/null localhost:8080/
-          docker logs api
 
   audit:
     name: Dependency audit (production deps)
