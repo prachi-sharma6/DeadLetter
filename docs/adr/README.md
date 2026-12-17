@@ -21,3 +21,4 @@ Status is `accepted` unless marked otherwise. Supersede an ADR with a new one ra
 | 0014 | [Dashboard](0014-dashboard.md)                                              |
 | 0015 | [Alerts, analytics and error trends](0015-alerts-and-analytics.md)          |
 | 0016 | [Hardening](0016-hardening.md)                                              |
+| 0017 | [Launch on free services](0017-launch.md)                                   |

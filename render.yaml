@@ -31,3 +31,7 @@ services:
         sync: false
       - key: APP_ENCRYPTION_KEY # 32 random bytes, base64: encrypts webhook secrets (docs/deploy/render.md)
         sync: false
+      - key: BREVO_API_KEY # email over HTTPS; Render's free plan blocks SMTP (docs/deploy/render.md)
+        sync: false
+      - key: EMAIL_FROM # e.g. DeadLetter <you@gmail.com>, a sender verified in Brevo
+        sync: false

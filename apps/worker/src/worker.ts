@@ -57,6 +57,8 @@ export interface EngineOptions {
   appOrigin?: string;
   /** Database size budget in MB (STORAGE_BUDGET_MB); retention shortens as the database approaches it. */
   storageBudgetMb?: number;
+  /** Reports unexpected errors (Sentry); see @deadletter/shared error-report. */
+  reportError?: (err: unknown, context?: Record<string, string | number | boolean | undefined>) => void;
 }
 
 export interface WorkerDeps {
@@ -148,7 +150,10 @@ export async function startWorker({ db, redisUrl, logger, version, engine = {} }
       maxStalledCount: 1,
     },
   );
-  jobs.on('failed', (job, err) => log.error({ jobName: job?.name, err: err.message }, 'queue job failed'));
+  jobs.on('failed', (job, err) => {
+    log.error({ jobName: job?.name, err: err.message }, 'queue job failed');
+    engine.reportError?.(err, { jobName: job?.name, what: 'queue job failed' });
+  });
   jobs.on('error', (err) => log.warn({ err: err.message }, 'jobs worker error'));
 
   const maintenanceQueue = new Queue(MAINTENANCE_QUEUE, connection);
@@ -189,7 +194,12 @@ export async function startWorker({ db, redisUrl, logger, version, engine = {} }
   maintenance.on('error', (err) => log.warn({ err: err.message }, 'maintenance worker error'));
 
   const stopPublisher = startChangePublisher(redis); // live dashboard updates from worker-side changes
-  const dispatcher = startOutboxDispatcher({ db, publisher: bullPublisher(queue), logger: log });
+  const dispatcher = startOutboxDispatcher({
+    db,
+    publisher: bullPublisher(queue),
+    logger: log,
+    onError: (err) => engine.reportError?.(err, { what: 'outbox dispatch failed' }),
+  });
   const heartbeat = startHeartbeat({ redis, workerId, logger: log });
   log.info({ workerId, version, concurrency: engine.concurrency ?? 5 }, 'worker started');
 

@@ -8,6 +8,7 @@ import { pinoHttp } from 'pino-http';
 import { pingDb } from '@deadletter/db';
 import { DomainError, startChangePublisher } from '@deadletter/core';
 import { WORKER_STALE_MS, WORKERS_KEY, withTimeout } from '@deadletter/runtime';
+import { parseDsn } from '@deadletter/shared';
 import type { AppDeps } from './http/context';
 import { RateLimiter } from './http/rate-limit';
 import { buildRouter } from './http/registry';
@@ -26,6 +27,11 @@ export const API_VERSION = '1.0.0';
 export type { AppDeps };
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
+
+/** `/api/orgs/0190…/projects?x=1` → `/api/orgs/:id/projects`, for error reports. */
+export function pathPattern(url: string): string {
+  return (url.split('?')[0] ?? '').replace(/\/[A-Za-z0-9_.~%-]{16,}(?=\/|$)/g, '/:id');
+}
 const CHECK_TIMEOUT_MS = 2_000;
 
 export class HttpError extends Error {
@@ -112,6 +118,8 @@ export function createApp(deps: AppDeps) {
       },
     }),
   );
+  const browserDsnText = config.SENTRY_BROWSER_DSN ?? config.SENTRY_DSN;
+  const browserDsn = parseDsn(browserDsnText);
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -122,7 +130,8 @@ export function createApp(deps: AppDeps) {
           styleSrc: ["'self'"],
           fontSrc: ["'self'", 'data:'],
           imgSrc: ["'self'", 'data:'],
-          connectSrc: ["'self'"],
+          // The browser reports errors straight to Sentry when a browser DSN is configured.
+          connectSrc: ["'self'", ...(browserDsn ? [browserDsn.origin] : [])],
           frameAncestors: ["'none'"],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
@@ -150,6 +159,17 @@ export function createApp(deps: AppDeps) {
   });
 
   app.use(express.json({ limit: '1mb', reviver: stripNul }));
+
+  // Public settings the dashboard reads at startup (nothing secret: a Sentry DSN is meant to be public).
+  app.get('/api/client-config', (_req, res) => {
+    res.setHeader('cache-control', 'public, max-age=300');
+    res.json({
+      sentryDsn: browserDsn ? browserDsnText : null,
+      statusPageUrl: config.STATUS_PAGE_URL ?? null,
+      environment: config.NODE_ENV,
+      release: config.GIT_SHA,
+    });
+  });
 
   // Liveness: the process is up. Never touches dependencies, so a flaky Redis can't trigger restart loops.
   app.get('/api/health/live', (_req, res) => {
@@ -222,7 +242,11 @@ export function createApp(deps: AppDeps) {
       [status, code, message] = [413, 'PAYLOAD_TOO_LARGE', 'Request body is too large'];
     else if (e.type === 'entity.parse.failed')
       [status, code, message] = [400, 'INVALID_JSON', 'Request body is not valid JSON'];
-    else req.log.error({ err: e.stack }, 'unhandled error');
+    else {
+      req.log.error({ err: e.stack }, 'unhandled error');
+      // The path without its query and with ids and other long segments masked: URLs can carry ids or tokens.
+      deps.reporter?.capture(e, { method: req.method, route: pathPattern(req.originalUrl), requestId: req.id });
+    }
     // 5xx responses never include internals; the request id links the user's report to our logs.
     res.status(status).json({ error: { code, message, ...(details ? { details } : {}), requestId: req.id } });
   };
