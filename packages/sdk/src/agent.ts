@@ -28,9 +28,13 @@ export interface AgentContext {
 
 /**
  * Return this from a handler that passed the job to your own queue instead of running it (e.g. BullMQ `job.retry()`):
- * the attempt's result is then reported by that queue's instrumentation, not by the agent.
+ * the attempt's start and result are then reported by that queue's instrumentation, not by the agent. Return it
+ * promptly (within 2 seconds) and without logging, or the agent will already have reported the start too.
  */
 export const HANDED_OFF: unique symbol = Symbol.for('deadletter.handedOff') as never;
+
+/** How long a handler may run before the agent reports the attempt as started (see `HANDED_OFF`). */
+export const START_GRACE_MS = 2_000;
 
 export type AgentHandler = (payload: unknown, ctx: AgentContext) => unknown;
 
@@ -149,28 +153,45 @@ export class DeadLetterAgent {
         })
         .catch(() => undefined); // transient; the next renewal tries again
     }, this.options.leaseRenewMs ?? 20_000);
+    const id = (suffix: string) => `${cmd.eventIdPrefix}.${suffix}`;
+    // A handler that hands the job to its own queue returns within milliseconds, and that queue's instrumentation
+    // reports the attempt's start itself; reporting it here too would show the attempt starting twice. So the start is
+    // reported once the handler shows it runs the job here: it logs, settles without handing off, or is still running
+    // after START_GRACE_MS. It always carries the real start time.
+    const startedAt = new Date().toISOString();
+    let startReported = false;
+    const reportStart = () => {
+      if (startReported) return;
+      startReported = true;
+      clearTimeout(startTimer);
+      this.dl.report({
+        id: id('started'),
+        type: 'job.started',
+        timestamp: startedAt,
+        job: ref,
+        attempt: cmd.attempt,
+        workerId: this.agentId,
+      });
+    };
+    const startTimer = setTimeout(reportStart, START_GRACE_MS);
     const ctx: AgentContext = {
       job: cmd.job,
       attempt: cmd.attempt,
       trigger: cmd.trigger,
       metadata: cmd.metadata,
       signal: lease.signal,
-      log: (message, data, level = 'info') => this.dl.report({ type: 'job.log', job: ref, message, data, level }),
+      log: (message, data, level = 'info') => {
+        reportStart(); // a log line belongs after the start in the timeline
+        this.dl.report({ type: 'job.log', job: ref, message, data, level });
+      },
     };
-    const id = (suffix: string) => `${cmd.eventIdPrefix}.${suffix}`;
     try {
-      this.dl.report({
-        id: id('started'),
-        type: 'job.started',
-        job: ref,
-        attempt: cmd.attempt,
-        workerId: this.agentId,
-      });
       const started = performance.now();
       let handedOff = false;
       try {
         handedOff = (await handler(cmd.payload, ctx)) === HANDED_OFF;
         if (!handedOff) {
+          reportStart();
           this.dl.report({
             id: id('succeeded'),
             type: 'job.succeeded',
@@ -181,6 +202,7 @@ export class DeadLetterAgent {
         }
       } catch (err) {
         // DeadLetter's retry policy decides what happens next; the agent only reports what happened.
+        reportStart();
         this.dl.report({
           id: id('failed'),
           type: 'job.failed',
@@ -197,6 +219,7 @@ export class DeadLetterAgent {
       await this.ack(cmd, { status: 'failed', error: serializeError(err) }).catch(() => undefined);
     } finally {
       clearInterval(renew);
+      clearTimeout(startTimer);
     }
   }
 }

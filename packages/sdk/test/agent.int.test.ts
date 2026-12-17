@@ -48,6 +48,13 @@ const waitFor = async (check: () => Promise<boolean>, timeoutMs = 20_000) => {
   }
 };
 const statusOf = async (externalId: string) => (await t.db.job.findFirst({ where: { externalId } }))?.status;
+/** How many "Attempt n started" lines each attempt has in the job's timeline. */
+const startsPerAttempt = async (jobId: string) => {
+  const rows = await t.db.jobEvent.findMany({ where: { jobId, type: 'job.started' }, select: { attemptNumber: true } });
+  const counts: Record<number, number> = {};
+  for (const r of rows) counts[r.attemptNumber!] = (counts[r.attemptNumber!] ?? 0) + 1;
+  return counts;
+};
 
 async function failedReportedJob(dl: DeadLetter, id: string, name = 'send') {
   const job = { id, queue: 'emails', name };
@@ -94,6 +101,29 @@ describe('SDK agent (pull mode)', () => {
       [3, 'AUTO_RETRY', 'SUCCEEDED'],
     ]);
     expect(await t.db.jobEvent.count({ where: { jobId, type: 'job.log', message: 'sending again' } })).toBe(2);
+    expect(await startsPerAttempt(jobId)).toEqual({ 2: 1, 3: 1 }); // attempt 1 was reported without a start
+  });
+
+  it('shows a long-running handler as started while it still runs', async () => {
+    const p = await projectWithKey(t);
+    const dl = client(p.key);
+    const jobId = await failedReportedJob(dl, 'agent-slow');
+    const agent = dl
+      .agent({
+        waitSeconds: 1,
+        handlers: {
+          // Finishes only once DeadLetter shows the attempt running: the start must not wait for the result.
+          send: () => waitFor(async () => (await statusOf('agent-slow')) === 'PROCESSING'),
+        },
+      })
+      .start();
+    try {
+      await p.owner.client.post(`/api/projects/${p.project.id}/jobs/${jobId}/retry`).send({});
+      await waitFor(async () => (await statusOf('agent-slow')) === 'COMPLETED');
+    } finally {
+      await agent.stop();
+    }
+    expect(await startsPerAttempt(jobId)).toEqual({ 2: 1 });
   });
 
   it('fails the attempt for good when no handler matches', async () => {
@@ -172,6 +202,8 @@ describe('SDK agent (pull mode)', () => {
         [1, 'INITIAL', 'FAILED'],
         [2, 'MANUAL_RETRY', 'SUCCEEDED'],
       ]);
+      // BullMQ reports the re-run's start; the agent that handed it over does not report it again.
+      expect(await startsPerAttempt(job.id)).toEqual({ 1: 1, 2: 1 });
       // The agent acknowledges the command in its own request, which can land after the worker's completion event.
       await waitFor(
         async () => (await t.db.agentCommand.findFirstOrThrow({ where: { jobId: job.id } })).status === 'DONE',
