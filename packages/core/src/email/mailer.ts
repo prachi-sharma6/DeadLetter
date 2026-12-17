@@ -17,6 +17,30 @@ export class EmailNotConfiguredError extends Error {
   }
 }
 
+/**
+ * The error for a refused send. For 401/403 (a problem with our own account: key, allowed IPs, activation) the
+ * provider's reason is kept, with any email address masked; other statuses keep only the code, because their body
+ * may echo the recipient.
+ */
+async function providerError(res: Response): Promise<Error> {
+  let reason = '';
+  if (res.status === 401 || res.status === 403) {
+    const body = (await res.text().catch(() => '')).slice(0, 500);
+    try {
+      const j = JSON.parse(body) as { code?: unknown; message?: unknown };
+      reason = [j.code, j.message].filter((x) => typeof x === 'string').join(': ');
+    } catch {
+      reason = body;
+    }
+    reason = reason
+      .replace(/[^\s@<>"'(),;]+@[^\s@<>"'(),;]+/g, '[email]')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 300);
+  }
+  return new Error(`email provider responded ${res.status}${reason ? ` (${reason})` : ''}`);
+}
+
 /** Sends through Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email). */
 export class ResendMailer implements Mailer {
   readonly configured = true;
@@ -33,10 +57,7 @@ export class ResendMailer implements Mailer {
       body: JSON.stringify({ from: this.from, to: [m.to], subject: m.subject, text: m.text }),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
-    if (!res.ok) {
-      // The response body may echo the address; keep only the status in the error.
-      throw new Error(`email provider responded ${res.status}`);
-    }
+    if (!res.ok) throw await providerError(res);
   }
 }
 
@@ -69,10 +90,7 @@ export class BrevoMailer implements Mailer {
       body: JSON.stringify({ sender: this.sender, to: [{ email: m.to }], subject: m.subject, textContent: m.text }),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
-    if (!res.ok) {
-      // The response body may echo the address; keep only the status in the error.
-      throw new Error(`email provider responded ${res.status}`);
-    }
+    if (!res.ok) throw await providerError(res);
   }
 }
 

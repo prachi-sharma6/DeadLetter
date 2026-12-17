@@ -47,6 +47,22 @@ describe('BrevoMailer', () => {
   });
 });
 
+describe('refused sends', () => {
+  it('keeps the provider reason for account problems (401/403), masking addresses', async () => {
+    const body = JSON.stringify({
+      code: 'unauthorized',
+      message: 'We have detected you are using an unrecognised IP address 1.2.3.4 (owner me@example.com)',
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 401 })));
+    const err = (await new BrevoMailer('xkeysib-test', 'me@example.com')
+      .send({ to: 'you@example.org', subject: 's', text: 't' })
+      .catch((e: Error) => e)) as Error;
+    expect(err.message).toBe(
+      'email provider responded 401 (unauthorized: We have detected you are using an unrecognised IP address 1.2.3.4 (owner [email]))',
+    );
+  });
+});
+
 describe('providerMailer', () => {
   it('prefers Brevo, then Resend, else none', () => {
     const from = 'me@example.com';
