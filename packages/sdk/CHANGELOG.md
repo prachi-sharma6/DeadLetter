@@ -3,7 +3,7 @@
 All notable changes to `@deadletter/sdk` are documented here. The package follows
 [Semantic Versioning](https://semver.org/): breaking changes only in a new major version.
 
-## 1.1.0 (unreleased)
+## 1.1.0 (2026-12-17)
 
 Recovery: run DeadLetter retries and replays in your own process.
 
