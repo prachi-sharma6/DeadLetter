@@ -78,9 +78,14 @@ verified sender address.
 4. In Render → **Environment**, add:
    - `BREVO_API_KEY`: the key
    - `EMAIL_FROM`: `DeadLetter <the-address-you-verified>`
-5. Save (the service redeploys). Test: sign up with a second address you own, or use **Forgot password**.
+5. **Allow Render's addresses:** Brevo refuses API calls from unknown IP addresses (`401 unauthorized`). In Brevo →
+   **Security → Authorized IPs**, add the ranges shown in Render → service → **Connect → Outbound** (Singapore:
+   `74.220.52.0/24` and `74.220.60.0/24`), or deactivate the blocking. The ranges are shared by other Render
+   customers, so the real protection is keeping the key secret.
+6. Save (the service redeploys). Test: sign up with a second address you own, or use **Forgot password**.
 
-Without a custom domain, some emails may land in spam; a domain with SPF and DKIM records fixes that (paid).
+Without a custom domain, Brevo sends on your behalf from a `brevosend.com` address (the name still shows
+"DeadLetter"), and some emails may land in spam; a domain with SPF and DKIM records fixes that (paid).
 
 ## 6. Sentry (error tracking)
 

@@ -96,8 +96,9 @@ automatically above 75% and 90% of `STORAGE_BUDGET_MB` and logs a warning when i
 ## Email not arriving
 
 1. Sign-up and password-reset responses say so when email is not configured (`BREVO_API_KEY` missing).
-2. Render logs: search for `email delivery failed` (Sentry shows it too). `email provider responded 401` → wrong or
-   revoked key; `400` → `EMAIL_FROM` is not a verified sender in Brevo.
+2. Render logs: search for `email delivery failed` (Sentry shows it too). `email provider responded 401` → the reason in brackets
+   says which: `Key not found` (wrong or revoked key) or an unrecognised IP address (add Render's outbound ranges in
+   Brevo → Security → Authorized IPs, see `docs/deploy/render.md` step 5); `400` → `EMAIL_FROM` is not a verified sender in Brevo.
 3. Brevo → **Transactional** → **Logs** shows each email and whether it was delivered, bounced or blocked.
 4. The free plan sends 300 emails a day. If it is used up, emails resume the next day.
 5. Delivered but in spam: expected now and then without a custom domain. A domain with SPF/DKIM fixes it (paid).
