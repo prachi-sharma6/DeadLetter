@@ -90,12 +90,15 @@ Without a custom domain, Brevo sends on your behalf from a `brevosend.com` addre
 ## 6. Sentry (error tracking)
 
 1. Sign up at <https://sentry.io/signup/> (the free **Developer** plan, no card).
-2. Create a project: platform **Node.js**, name `deadletter`. Skip the SDK install instructions: DeadLetter has its
-   own small client and only needs the DSN.
+2. Create a project (choose **Set up manually** if Sentry offers an automated setup): platform **Node.js**
+   (framework Express), name `deadletter`. Skip the SDK install instructions: DeadLetter has its own small client
+   and only needs the DSN. If your organization name is taken, Sentry adds a suffix to its address (for example
+   `deadletter-oy.sentry.io`); that is fine.
 3. Project Settings → **Client Keys (DSN)** → copy the DSN (`https://…@….ingest.sentry.io/…`).
 4. In Render → **Environment**, add `SENTRY_DSN` = the DSN. The browser dashboard uses the same DSN unless you set
    `SENTRY_BROWSER_DSN` (for a separate browser project).
-5. Check: Render logs show `error tracking: Sentry` at startup. Sentry only receives unexpected errors (type, message,
+5. Check: Render logs show `error tracking: Sentry` at startup, and `/api/client-config` returns a `sentryDsn`. After
+   saving, make sure Render's **Events** page shows "Environment updated": if it does not, the value was not saved. Sentry only receives unexpected errors (type, message,
    stack trace, route): never request bodies, job payloads, headers or keys. At most 20 events per minute per process
    are sent, so the free quota (5,000 errors a month) is safe from crash loops.
 
