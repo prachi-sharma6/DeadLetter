@@ -3,7 +3,7 @@ import { redactText, redactValue } from '@deadletter/shared/redact';
 import { DeadLetterAgent, type AgentOptions } from './agent';
 import type { DeadLetterEvent, DeadLetterLogger, EventResult, JobErrorInfo, JobRef } from './types';
 
-export const SDK_VERSION = '1.1.0';
+export const SDK_VERSION = '1.1.1';
 export const DEFAULT_BASE_URL = 'https://deadletter.onrender.com';
 
 const SERVER_MAX_BATCH = 100;

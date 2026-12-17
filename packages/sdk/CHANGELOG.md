@@ -3,7 +3,7 @@
 All notable changes to `@deadletter/sdk` are documented here. The package follows
 [Semantic Versioning](https://semver.org/): breaking changes only in a new major version.
 
-## Unreleased
+## 1.1.1 (2026-12-17)
 
 - Fix: a retry that `bullmqRetryHandler` (or any handler returning `HANDED_OFF`) passes back to BullMQ showed
   "Attempt n started" twice in the job's timeline, once from the agent and once from the BullMQ instrumentation. The
