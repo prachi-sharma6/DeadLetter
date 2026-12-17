@@ -48,6 +48,12 @@ provenance, which links the package to the exact commit that built it. You never
 
 - **`E403` / `E404` on publish:** the token lacks write access to the organization, or the organization name differs
   from the package scope.
+- **`ENEEDAUTH`:** the workflow got no token: the repository secret `NPM_TOKEN` is missing or misnamed (check
+  Settings → Secrets and variables → Actions → **Repository secrets**).
+- **Only `0.0.0-stage` shows on npm right after publishing:** npm is still processing the upload. The real version
+  appeared within a few minutes for 1.1.0; nothing to do unless it is still missing after an hour.
+- **Token expiry:** npm publish tokens last at most 90 days (7 by default), and tokens that bypass 2FA are being phased
+  out. Before the next release, create a new token or switch the workflow to npm trusted publishing.
 - **`EOTP`:** you used a classic token that requires 2FA codes. Use a granular or automation token.
 - **A bad version went out:** within 72 hours, `npm unpublish @deadletter/sdk@<version>` works. Otherwise run
   `npm deprecate @deadletter/sdk@<version> "use <newer>"` and release a fix.
