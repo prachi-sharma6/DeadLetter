@@ -1,6 +1,6 @@
 # DeadLetter: production plan
 
-Status: **approved**. Phases 0–7 done and deployed (https://deadletter.onrender.com); Phase 8 in progress.
+Status: **approved**. Phases 0–8 done; DeadLetter is live at https://deadletter.onrender.com.
 Date: 2026-11-21. Free-tier facts below were checked on this date and change often; each phase that depends on one re-checks it.
 
 ---
@@ -189,7 +189,7 @@ Original plan:
 - Retention jobs verified against the database size budget.
 - **Exit:** a written threat model, a passing restore drill, and load-test results recorded in `docs/`.
 
-### Phase 8: Launch on free infrastructure (S): in progress
+### Phase 8: Launch on free infrastructure (S): done
 
 - Northflank: `api` and `worker` services from GitHub, health checks, env secrets, deploy on merge to `main`, `prisma migrate deploy` as a pre-deploy job.
 - Redis Cloud, Postgres, Resend (domain DNS: SPF/DKIM), Sentry DSNs, UptimeRobot monitor (backups already run nightly since Phase 7).
@@ -197,11 +197,20 @@ Original plan:
 - Status page (free Better Stack or UptimeRobot page), public docs site, landing page.
 - **Exit:** a stranger can sign up, verify email, instrument the example app, see a failure and recover it, on the public URL.
 
-Delivered so far ([ADR 0017](docs/adr/0017-launch.md)): Render replaces Northflank (ADR 0009, no card); email through
+Delivered ([ADR 0017](docs/adr/0017-launch.md)): Render replaces Northflank (ADR 0009, no card); email through
 Brevo's HTTPS API because Render's free plan blocks SMTP; a small Sentry client for API, worker and browser; UptimeRobot
 monitor and status page (`STATUS_PAGE_URL`); a public landing page at `/` and guide at `/getting-started` (the API
-reference stays at `/docs/api`); runbooks in `docs/runbooks/operations.md`. Remaining: account setup for Brevo, Sentry,
-UptimeRobot and npm (`docs/deploy/render.md` steps 5–8), then the stranger walkthrough on the live site.
+reference stays at `/docs/api`); runbooks in `docs/runbooks/operations.md`. Accounts set up on 2026-12-17: Brevo
+(sending needs Render's outbound IP ranges on Brevo's allow-list), Sentry (org `deadletter-oy`), UptimeRobot (monitor
+on `/api/health` every 5 minutes, public status page linked from the landing page) and npm (`@deadletter/sdk` 1.1.0,
+published from CI with provenance).
+
+**Exit check passed (2026-12-17)** on the public URL with a throwaway account, following `/getting-started` as written:
+sign-up, verification email delivered to Gmail and verified, project and API key created, `examples/bullmq-app`
+copied out of the repository and installed from npm, six jobs reported (one dead-lettered, one failed), the dead job
+retried from DeadLetter and completed on attempt 4 through the in-process agent (pull mode), and the `password` field
+stored as `[REDACTED]`. The account was then deleted and its key stops working. Minor follow-up: the recovered job's
+timeline shows "Attempt 4 started" twice.
 
 ---
 
