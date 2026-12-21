@@ -1,6 +1,8 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/manrope';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource/space-mono/400.css';
+@import '@fontsource/space-mono/700.css';
 
 /* Dark mode follows a class on <html> (set from the user's choice or the system preference, see lib/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -10,42 +12,42 @@
  * at least 4.5:1 in both themes (WCAG AA); `muted` text stays above 4.5:1 on `bg` and `panel`.
  */
 :root {
-  /* Sage: warm off-white, forest green accent, soft dark slate text (never pure black). */
-  --bg: #f7f7f2;
+  /* Teal: cool near-white, deep teal for actions, plain status colours with text labels. */
+  --bg: #f7fafb;
   --panel: #ffffff;
-  --panel-2: #eff1ea;
-  --line: #e1e5dc;
-  --fg: #1e2b28;
-  --muted: #56645f;
-  --brand: #2f6b57;
-  --brand-hover: #255847;
-  --brand-soft: #e6f0eb;
+  --panel-2: #f1f4f5;
+  --line: #d5dedc;
+  --fg: #181c1d;
+  --muted: #3e4947;
+  --brand: #005c55;
+  --brand-hover: #0f766e;
+  --brand-soft: #d9e5e2;
   --brand-fg: #ffffff;
-  --ok: #2c6e4f;
-  --warn: #85580f;
-  --bad: #9c3c27;
-  --info: #2b5c8a;
-  --focus: #2f6b57;
-  --shadow: 0 1px 2px rgb(30 43 40 / 0.05), 0 12px 32px -18px rgb(30 43 40 / 0.18);
+  --ok: #046c4e;
+  --warn: #92400e;
+  --bad: #ba1a1a;
+  --info: #1f5a8a;
+  --focus: #005c55;
+  --shadow: 0 1px 2px rgb(24 28 29 / 0.05);
   color-scheme: light;
 }
 
 :root.dark {
-  --bg: #141a18;
-  --panel: #1a2220;
-  --panel-2: #222c29;
-  --line: #2e3a36;
-  --fg: #e6ece8;
-  --muted: #a3b0aa;
-  --brand: #7fc3a6;
-  --brand-hover: #95d0b6;
-  --brand-soft: #1f3a31;
-  --brand-fg: #141a18;
-  --ok: #74c99e;
-  --warn: #e2b45c;
-  --bad: #f08e76;
+  --bg: #0f1514;
+  --panel: #161e1d;
+  --panel-2: #1e2827;
+  --line: #2c3836;
+  --fg: #e3eae9;
+  --muted: #a6b4b1;
+  --brand: #80d5cb;
+  --brand-hover: #9fe0d8;
+  --brand-soft: #133a36;
+  --brand-fg: #0f1514;
+  --ok: #6fd3a8;
+  --warn: #f0b35a;
+  --bad: #ff9a8f;
   --info: #8db8e0;
-  --focus: #95d0b6;
+  --focus: #80d5cb;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   color-scheme: dark;
 }
@@ -65,8 +67,9 @@
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-info: var(--info);
-  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --shadow-soft: var(--shadow);
 }
 
@@ -87,7 +90,12 @@ body {
   color: var(--fg);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: 'cv11', 'ss01';
+}
+/* Headings use the display face; body text stays in Geist. */
+h1,
+h2 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
 }
 
 /* Gentle entrance and live-row motion, used sparingly; switched off below for reduced motion. */
@@ -133,6 +141,115 @@ body {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/*
+ * Explanatory animations on the landing page. A section marked .dl-watch gets .dl-in when it scrolls into view;
+ * .dl-hide items then appear one by one (delay from --d), .dl-line draws left to right, and .dl-dot travels along
+ * the "How it works" line. Without motion everything is simply shown, and the dot is hidden.
+ */
+.dl-dot {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dl-watch .dl-hide {
+    opacity: 0;
+  }
+  .dl-watch.dl-in .dl-hide {
+    animation: dl-pop 0.5s ease-out var(--d, 0s) both;
+  }
+  .dl-watch .dl-line {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .dl-watch.dl-in .dl-line {
+    animation: dl-draw 1.6s ease-out 0.2s both;
+  }
+  .dl-watch.dl-in .dl-dot {
+    display: block;
+    animation: dl-travel 7.4s ease-in-out 1.8s infinite both;
+  }
+  .dl-watch.dl-in .dl-ping {
+    animation: dl-ping 7.4s ease-out var(--d, 0s) infinite;
+  }
+}
+/* Dashboard: the summary line grows in, and the hour-by-hour line draws itself once. */
+@media (prefers-reduced-motion: no-preference) {
+  .dl-grow {
+    transform-origin: left;
+    animation: dl-draw-x 0.8s ease-out both;
+  }
+  .dl-beat {
+    stroke-dasharray: 1;
+    animation: dl-beat 1.6s ease-out both;
+  }
+}
+@keyframes dl-draw-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes dl-beat {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes dl-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dl-draw {
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes dl-travel {
+  0% {
+    left: 12.5%;
+    background: var(--brand);
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  25% {
+    left: 37.5%;
+    background: var(--bad);
+  }
+  50% {
+    left: 62.5%;
+    background: var(--bad);
+  }
+  75%,
+  92% {
+    left: 87.5%;
+    background: var(--ok);
+    opacity: 1;
+  }
+  100% {
+    left: 87.5%;
+    background: var(--ok);
+    opacity: 0;
+  }
+}
+@keyframes dl-ping {
+  0%,
+  8% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 35%, transparent);
+  }
+  20%,
+  100% {
+    box-shadow: 0 0 0 12px transparent;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

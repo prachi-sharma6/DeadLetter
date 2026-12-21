@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Ban, Copy, RotateCcw, TimerOff } from 'lucide-react';
+import { ArrowLeft, Ban, Copy, RotateCcw, TimerOff } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -12,7 +12,6 @@ import {
   Field,
   FormError,
   Loading,
-  PageHeader,
   Section,
   StatusBadge,
   Table,
@@ -61,275 +60,310 @@ export default function JobDetail() {
   const canCancelRetry = j.status === 'RETRYING' && j.dispatchedAttempt !== null;
   const canReplay = ['COMPLETED', 'FAILED', 'DEAD_LETTER', 'CANCELLED'].includes(j.status);
   const compared = j.attempts.filter((a) => compare.includes(a.attemptNumber));
+  const lastFailed = j.lastErrorType ? ([...j.attempts].reverse().find((a) => a.errorType) ?? { stack: null }) : null;
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-2 text-sm text-muted">
-        <Link to={p('/jobs')} className="link">
-          Jobs
-        </Link>{' '}
-        / <span>{j.name}</span>
-      </nav>
-      <PageHeader
-        title={j.name}
-        description={
-          <span className="inline-flex flex-wrap items-center gap-2">
+      <Link to={p('/jobs')} className="link mb-4 inline-flex items-center gap-1 text-sm">
+        <ArrowLeft aria-hidden className="h-4 w-4" /> Back to jobs
+      </Link>
+      <header className="card mb-6 flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-mono text-xl font-bold break-all sm:text-2xl">{j.name}</h1>
             <StatusBadge status={j.status} />
             {j.mode === 'MANAGED' && <Badge tone="info">Run by DeadLetter</Badge>}
-            <span className="font-mono text-xs break-all">{j.externalId}</span>
-            <CopyButton text={j.externalId} label="Copy id" />
-          </span>
-        }
-        actions={
-          canAct && (
-            <>
-              {canRetry && (
-                <Button
-                  variant="primary"
-                  loading={act.isPending && act.variables.path === 'retry'}
-                  onClick={() =>
-                    act.mutate({ path: 'retry', body: { idempotencyKey: `ui-${jobId}-${j.attemptCount}` } })
-                  }
-                >
-                  <RotateCcw aria-hidden className="h-4 w-4" /> Retry
-                </Button>
-              )}
-              {canReplay && (
-                <Button onClick={() => setReplaying(true)}>
-                  <Copy aria-hidden className="h-4 w-4" /> Replay
-                </Button>
-              )}
-              {canCancelRetry && (
-                <Button onClick={() => act.mutate({ path: 'cancel-retry' })}>
-                  <TimerOff aria-hidden className="h-4 w-4" /> Cancel pending retry
-                </Button>
-              )}
-              {canCancel && (
-                <Button variant="ghost" onClick={() => act.mutate({ path: 'cancel' })}>
-                  <Ban aria-hidden className="h-4 w-4" /> Cancel job
-                </Button>
-              )}
-            </>
-          )
-        }
-      />
-
-      <div className="flex flex-col gap-5">
-        {j.commands.length > 0 && (
-          <p role="status" className="rounded-md border border-info/30 bg-info/10 px-3 py-2 text-sm">
-            Attempt {j.commands[0]!.attemptNumber} is{' '}
-            {j.commands[0]!.status === 'LEASED' ? 'running in your agent' : 'waiting for your agent to pick it up'}.{' '}
-            <Link to={p('/workers')} className="link">
-              Agents
-            </Link>
-          </p>
-        )}
-
-        <dl className="card grid grid-cols-2 gap-x-4 gap-y-3 p-4 text-sm md:grid-cols-4">
-          <Fact
-            label="Queue"
-            value={
-              <Link className="link" to={p(`/jobs?queue=${encodeURIComponent(j.queue.name)}`)}>
+          </div>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="font-mono text-xs break-all">{j.externalId}</span>
+              <CopyButton text={j.externalId} label="Copy id" />
+            </span>
+            <span>
+              Queue{' '}
+              <Link className="link font-mono text-xs" to={p(`/jobs?queue=${encodeURIComponent(j.queue.name)}`)}>
                 {j.queue.name}
               </Link>
-            }
-          />
-          <Fact label="Type" value={j.type} />
-          <Fact label="Attempts" value={`${j.attemptCount} of ${j.maxAttempts}`} />
-          <Fact label="Last duration" value={duration(j.lastDurationMs)} />
-          <Fact label="Created" value={<time title={dateTime(j.createdAt)}>{timeAgo(j.createdAt)}</time>} />
-          <Fact label="Waited before start" value={duration(j.waitMs)} />
-          <Fact
-            label="Finished"
-            value={j.finishedAt ? <time title={dateTime(j.finishedAt)}>{timeAgo(j.finishedAt)}</time> : '—'}
-          />
-          <Fact
-            label="Next attempt"
-            value={j.nextAttemptAt ? <time title={dateTime(j.nextAttemptAt)}>{timeAgo(j.nextAttemptAt)}</time> : '—'}
-          />
-        </dl>
-
-        {j.lastErrorType && ['FAILED', 'DEAD_LETTER', 'RETRYING'].includes(j.status) && (
-          <Section
-            title="Last error"
-            actions={
-              j.errorGroupId && (
-                <Link className="link text-sm" to={p(`/jobs?errorGroupId=${j.errorGroupId}`)}>
-                  Jobs with this error
-                </Link>
-              )
-            }
-          >
-            <p className="font-mono text-sm break-words">
-              <span className="font-semibold text-bad">{j.lastErrorType}</span>
-              {j.lastErrorMessage ? `: ${j.lastErrorMessage}` : ''}
-            </p>
-          </Section>
+            </span>
+            <span>
+              Attempt {j.attemptCount} of {j.maxAttempts}
+            </span>
+            <span>
+              Created <time title={dateTime(j.createdAt)}>{timeAgo(j.createdAt)}</time>
+            </span>
+          </p>
+        </div>
+        {canAct && (
+          <div className="flex flex-wrap gap-2">
+            {canRetry && (
+              <Button
+                variant="primary"
+                loading={act.isPending && act.variables.path === 'retry'}
+                onClick={() => act.mutate({ path: 'retry', body: { idempotencyKey: `ui-${jobId}-${j.attemptCount}` } })}
+              >
+                <RotateCcw aria-hidden className="h-4 w-4" /> Retry
+              </Button>
+            )}
+            {canReplay && (
+              <Button onClick={() => setReplaying(true)}>
+                <Copy aria-hidden className="h-4 w-4" /> Replay
+              </Button>
+            )}
+            {canCancelRetry && (
+              <Button onClick={() => act.mutate({ path: 'cancel-retry' })}>
+                <TimerOff aria-hidden className="h-4 w-4" /> Cancel pending retry
+              </Button>
+            )}
+            {canCancel && (
+              <Button variant="ghost" onClick={() => act.mutate({ path: 'cancel' })}>
+                <Ban aria-hidden className="h-4 w-4" /> Cancel job
+              </Button>
+            )}
+          </div>
         )}
+      </header>
 
-        <Section
-          title="Attempts"
-          description={j.attempts.length > 1 ? 'Select two attempts to compare them side by side.' : undefined}
-        >
-          {j.attempts.length === 0 ? (
-            <p className="text-sm text-muted">No attempt has started yet.</p>
-          ) : (
-            <Table label="Attempts">
-              <thead>
-                <tr>
-                  {j.attempts.length > 1 && (
-                    <th className="th w-8">
-                      <span className="sr-only">Compare</span>
-                    </th>
-                  )}
-                  <th className="th">#</th>
-                  <th className="th">Result</th>
-                  <th className="th">Why it ran</th>
-                  <th className="th hidden sm:table-cell">Started</th>
-                  <th className="th">Duration</th>
-                  <th className="th hidden md:table-cell">Worker / agent</th>
-                  <th className="th hidden lg:table-cell">Error</th>
-                </tr>
-              </thead>
-              <tbody>
-                {j.attempts.map((a) => (
-                  <tr key={a.id}>
-                    {j.attempts.length > 1 && (
-                      <td className="td">
-                        <input
-                          type="checkbox"
-                          aria-label={`Compare attempt ${a.attemptNumber}`}
-                          checked={compare.includes(a.attemptNumber)}
-                          onChange={() =>
-                            setCompare((c) =>
-                              c.includes(a.attemptNumber)
-                                ? c.filter((n) => n !== a.attemptNumber)
-                                : [...c, a.attemptNumber].slice(-2),
-                            )
-                          }
-                        />
-                      </td>
-                    )}
-                    <td className="td">{a.attemptNumber}</td>
-                    <td className="td">
-                      <AttemptBadge status={a.status} />
-                    </td>
-                    <td className="td text-xs">{TRIGGER[a.trigger]}</td>
-                    <td className="td hidden text-xs sm:table-cell">
-                      <time title={dateTime(a.startedAt)}>{timeAgo(a.startedAt)}</time>
-                    </td>
-                    <td className="td text-xs">{duration(a.durationMs)}</td>
-                    <td className="td hidden max-w-40 truncate text-xs md:table-cell" title={a.workerId ?? ''}>
-                      {a.workerId ?? '—'}
-                    </td>
-                    <td className="td hidden max-w-72 truncate text-xs lg:table-cell" title={a.errorMessage ?? ''}>
-                      {a.errorType ? `${a.errorType}: ${a.errorMessage ?? ''}` : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          {j.commands.length > 0 && (
+            <p role="status" className="rounded-md border border-info/30 bg-info/10 px-3 py-2 text-sm">
+              Attempt {j.commands[0]!.attemptNumber} is{' '}
+              {j.commands[0]!.status === 'LEASED' ? 'running in your agent' : 'waiting for your agent to pick it up'}.{' '}
+              <Link to={p('/workers')} className="link">
+                Agents
+              </Link>
+            </p>
           )}
-          {compared.length === 2 && <Compare a={compared[0]!} b={compared[1]!} />}
-        </Section>
 
-        <div className="grid gap-5 lg:grid-cols-2">
+          {lastFailed && ['FAILED', 'DEAD_LETTER', 'RETRYING'].includes(j.status) && (
+            <section aria-labelledby="error-title" className="card overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
+                <h2 id="error-title" className="font-semibold">
+                  Error message
+                </h2>
+                {j.errorGroupId && (
+                  <Link className="link text-sm" to={p(`/jobs?errorGroupId=${j.errorGroupId}`)}>
+                    Jobs with this error
+                  </Link>
+                )}
+              </div>
+              <div className="flex flex-col gap-4 p-5">
+                <p className="rounded-lg border border-bad/30 bg-bad/10 px-4 py-3 font-mono text-sm break-words text-bad">
+                  <span className="font-bold">{j.lastErrorType}</span>
+                  {j.lastErrorMessage ? `: ${j.lastErrorMessage}` : ''}
+                </p>
+                {lastFailed.stack && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-medium text-muted">Stack trace</h3>
+                      <CopyButton text={lastFailed.stack} label="Copy stack trace" />
+                    </div>
+                    <pre
+                      tabIndex={0}
+                      className="max-h-72 overflow-auto rounded-lg border border-line bg-panel-2 p-4 font-mono text-xs leading-relaxed"
+                    >
+                      {lastFailed.stack}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
           <Section
-            title="Payload"
-            description={`${j.payload.sizeBytes.toLocaleString()} bytes. Sensitive fields are stored as [REDACTED].`}
+            title="Attempts"
+            description={j.attempts.length > 1 ? 'Select two attempts to compare them side by side.' : undefined}
           >
-            {j.payload.data === null ? (
-              <p className="text-sm text-muted">No payload was reported.</p>
+            {j.attempts.length === 0 ? (
+              <p className="text-sm text-muted">No attempt has started yet.</p>
             ) : (
-              <CodeBlock code={pretty(j.payload.data)} label="payload" />
+              <Table label="Attempts">
+                <thead>
+                  <tr>
+                    {j.attempts.length > 1 && (
+                      <th className="th w-8">
+                        <span className="sr-only">Compare</span>
+                      </th>
+                    )}
+                    <th className="th">#</th>
+                    <th className="th">Result</th>
+                    <th className="th">Why it ran</th>
+                    <th className="th hidden sm:table-cell">Started</th>
+                    <th className="th">Duration</th>
+                    <th className="th hidden md:table-cell">Worker / agent</th>
+                    <th className="th hidden lg:table-cell">Error</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {j.attempts.map((a) => (
+                    <tr key={a.id}>
+                      {j.attempts.length > 1 && (
+                        <td className="td">
+                          <input
+                            type="checkbox"
+                            aria-label={`Compare attempt ${a.attemptNumber}`}
+                            checked={compare.includes(a.attemptNumber)}
+                            onChange={() =>
+                              setCompare((c) =>
+                                c.includes(a.attemptNumber)
+                                  ? c.filter((n) => n !== a.attemptNumber)
+                                  : [...c, a.attemptNumber].slice(-2),
+                              )
+                            }
+                          />
+                        </td>
+                      )}
+                      <td className="td">{a.attemptNumber}</td>
+                      <td className="td">
+                        <AttemptBadge status={a.status} />
+                      </td>
+                      <td className="td text-xs">{TRIGGER[a.trigger]}</td>
+                      <td className="td hidden text-xs sm:table-cell">
+                        <time title={dateTime(a.startedAt)}>{timeAgo(a.startedAt)}</time>
+                      </td>
+                      <td className="td text-xs">{duration(a.durationMs)}</td>
+                      <td className="td hidden max-w-40 truncate text-xs md:table-cell" title={a.workerId ?? ''}>
+                        {a.workerId ?? '—'}
+                      </td>
+                      <td className="td hidden max-w-72 truncate text-xs lg:table-cell" title={a.errorMessage ?? ''}>
+                        {a.errorType ? `${a.errorType}: ${a.errorMessage ?? ''}` : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
             )}
+            {compared.length === 2 && <Compare a={compared[0]!} b={compared[1]!} />}
           </Section>
-          <Section title="Result">
-            {j.payload.result === null ? (
-              <p className="text-sm text-muted">No result was reported.</p>
-            ) : (
-              <CodeBlock code={pretty(j.payload.result)} label="result" />
-            )}
+
+          <div className="grid gap-6 md:grid-cols-2">
+            <Section
+              title="Payload"
+              description={`${j.payload.sizeBytes.toLocaleString()} bytes. Sensitive fields are stored as [REDACTED].`}
+            >
+              {j.payload.data === null ? (
+                <p className="text-sm text-muted">No payload was reported.</p>
+              ) : (
+                <CodeBlock code={pretty(j.payload.data)} label="payload" />
+              )}
+            </Section>
+            <Section title="Result">
+              {j.payload.result === null ? (
+                <p className="text-sm text-muted">No result was reported.</p>
+              ) : (
+                <CodeBlock code={pretty(j.payload.result)} label="result" />
+              )}
+            </Section>
+          </div>
+
+          {(j.replayOfId || j.replays.length > 0 || j.recoveries.length > 0) && (
+            <Section title="Recovery history">
+              {j.replayOfId && (
+                <p className="mb-3 text-sm">
+                  This job is a replay of{' '}
+                  <Link className="link" to={p(`/jobs/${j.replayOfId}`)}>
+                    another job
+                  </Link>
+                  .
+                </p>
+              )}
+              {j.replays.length > 0 && (
+                <p className="mb-3 text-sm">
+                  Replays:{' '}
+                  {j.replays.map((r, i) => (
+                    <span key={r.id}>
+                      {i > 0 && ', '}
+                      <Link className="link" to={p(`/jobs/${r.id}`)}>
+                        {timeAgo(r.createdAt)}
+                      </Link>{' '}
+                      ({r.status.toLowerCase().replace('_', ' ')})
+                    </span>
+                  ))}
+                </p>
+              )}
+              {j.recoveries.length > 0 && (
+                <ul className="flex flex-col divide-y divide-line text-sm">
+                  {j.recoveries.map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span>
+                        <span className="font-medium">{r.kind.toLowerCase()}</span>
+                        {r.attemptNumber ? ` (attempt ${r.attemptNumber})` : ''} by{' '}
+                        <span className="font-mono text-xs">{r.actor}</span>
+                        {r.note && <span className="text-muted"> · “{r.note}”</span>}
+                      </span>
+                      <span className="flex items-center gap-2 text-xs text-muted">
+                        <Badge tone={r.status === 'SUCCEEDED' ? 'ok' : r.status === 'FAILED' ? 'bad' : 'muted'}>
+                          {r.status.toLowerCase()}
+                        </Badge>
+                        {timeAgo(r.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          )}
+
+          <Section title="Timeline" description="Everything that happened to this job, oldest first.">
+            <ol className="relative flex flex-col gap-3 border-l border-line pl-4">
+              {j.events.map((e) => (
+                <li key={e.id} className="text-sm">
+                  <span
+                    aria-hidden
+                    className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full border-2 border-panel bg-line"
+                  />
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="font-medium break-words">{e.message}</span>
+                    <time className="text-xs text-muted" title={dateTime(e.createdAt)}>
+                      {timeAgo(e.createdAt)}
+                    </time>
+                  </div>
+                  <p className="text-xs text-muted">
+                    {e.type} · {e.actor}
+                  </p>
+                  {e.data !== null && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-xs text-muted">Details</summary>
+                      <pre tabIndex={0} className="mt-1 overflow-x-auto rounded bg-panel-2 p-2 font-mono text-xs">
+                        {pretty(e.data)}
+                      </pre>
+                    </details>
+                  )}
+                </li>
+              ))}
+            </ol>
           </Section>
         </div>
 
-        {(j.replayOfId || j.replays.length > 0 || j.recoveries.length > 0) && (
-          <Section title="Recovery history">
-            {j.replayOfId && (
-              <p className="mb-3 text-sm">
-                This job is a replay of{' '}
-                <Link className="link" to={p(`/jobs/${j.replayOfId}`)}>
-                  another job
-                </Link>
-                .
-              </p>
-            )}
-            {j.replays.length > 0 && (
-              <p className="mb-3 text-sm">
-                Replays:{' '}
-                {j.replays.map((r, i) => (
-                  <span key={r.id}>
-                    {i > 0 && ', '}
-                    <Link className="link" to={p(`/jobs/${r.id}`)}>
-                      {timeAgo(r.createdAt)}
-                    </Link>{' '}
-                    ({r.status.toLowerCase().replace('_', ' ')})
-                  </span>
-                ))}
-              </p>
-            )}
-            {j.recoveries.length > 0 && (
-              <ul className="flex flex-col divide-y divide-line text-sm">
-                {j.recoveries.map((r) => (
-                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <span>
-                      <span className="font-medium">{r.kind.toLowerCase()}</span>
-                      {r.attemptNumber ? ` (attempt ${r.attemptNumber})` : ''} by{' '}
-                      <span className="font-mono text-xs">{r.actor}</span>
-                      {r.note && <span className="text-muted"> · “{r.note}”</span>}
-                    </span>
-                    <span className="flex items-center gap-2 text-xs text-muted">
-                      <Badge tone={r.status === 'SUCCEEDED' ? 'ok' : r.status === 'FAILED' ? 'bad' : 'muted'}>
-                        {r.status.toLowerCase()}
-                      </Badge>
-                      {timeAgo(r.createdAt)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
-        )}
-
-        <Section title="Timeline" description="Everything that happened to this job, oldest first.">
-          <ol className="relative flex flex-col gap-3 border-l border-line pl-4">
-            {j.events.map((e) => (
-              <li key={e.id} className="text-sm">
-                <span
-                  aria-hidden
-                  className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full border-2 border-panel bg-line"
-                />
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-medium break-words">{e.message}</span>
-                  <time className="text-xs text-muted" title={dateTime(e.createdAt)}>
-                    {timeAgo(e.createdAt)}
-                  </time>
-                </div>
-                <p className="text-xs text-muted">
-                  {e.type} · {e.actor}
-                </p>
-                {e.data !== null && (
-                  <details className="mt-1">
-                    <summary className="cursor-pointer text-xs text-muted">Details</summary>
-                    <pre tabIndex={0} className="mt-1 overflow-x-auto rounded bg-panel-2 p-2 font-mono text-xs">
-                      {pretty(e.data)}
-                    </pre>
-                  </details>
-                )}
-              </li>
-            ))}
-          </ol>
-        </Section>
+        <aside className="flex flex-col gap-6">
+          <section aria-labelledby="exec-title" className="card p-5">
+            <h2 id="exec-title" className="mb-4 font-semibold">
+              Execution details
+            </h2>
+            <dl className="flex flex-col divide-y divide-line text-sm">
+              <Fact label="Queue" value={<span className="font-mono text-xs">{j.queue.name}</span>} />
+              <Fact label="Type" value={<span className="font-mono text-xs">{j.type}</span>} />
+              <Fact label="Attempts" value={`${j.attemptCount} of ${j.maxAttempts}`} />
+              <Fact label="Last duration" value={duration(j.lastDurationMs)} />
+              <Fact label="Waited before start" value={duration(j.waitMs)} />
+              <Fact label="Created" value={<time title={dateTime(j.createdAt)}>{timeAgo(j.createdAt)}</time>} />
+              <Fact
+                label="Finished"
+                value={j.finishedAt ? <time title={dateTime(j.finishedAt)}>{timeAgo(j.finishedAt)}</time> : '—'}
+              />
+              <Fact
+                label="Next attempt"
+                value={
+                  j.nextAttemptAt ? <time title={dateTime(j.nextAttemptAt)}>{timeAgo(j.nextAttemptAt)}</time> : '—'
+                }
+              />
+              <Fact
+                label="Last worker"
+                value={<span className="font-mono text-xs break-all">{j.attempts.at(-1)?.workerId ?? '—'}</span>}
+              />
+            </dl>
+          </section>
+        </aside>
       </div>
 
       {replaying && (
@@ -363,9 +397,9 @@ function AttemptBadge({ status }: { status: Attempt['status'] }) {
 
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-0.5">{value}</dd>
+    <div className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+      <dt className="text-muted">{label}</dt>
+      <dd className="text-right font-medium">{value}</dd>
     </div>
   );
 }

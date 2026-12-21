@@ -1,33 +1,33 @@
-import type { ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Activity, ArrowRight, CheckCircle2, CircleAlert, CircleCheck, Layers, PartyPopper, Plug } from 'lucide-react';
-import { EmptyState, ErrorState, Loading, PageHeader, Section, StatusBadge } from '../components/ui';
-import { api } from '../lib/api';
-import { JOB_STATUSES, STATUS_LABEL, number, timeAgo } from '../lib/format';
-import { pageById } from '../lib/pages';
-import { projectPath, useScope } from '../lib/session';
-import type { JobStatus, Overview as OverviewData, Workers } from '../lib/types';
+import { ArrowRight, CheckCircle2, CircleAlert, PartyPopper, Plug, RotateCcw } from 'lucide-react';
+import { EmptyState, ErrorState, Loading, PageHeader, Section, StatusBadge, useToast } from '../components/ui';
+import { api, errorMessage } from '../lib/api';
+import { number, timeAgo } from '../lib/format';
+import { can, projectPath, useScope } from '../lib/session';
+import type { Analytics, Overview as OverviewData, QueueRow, Workers } from '../lib/types';
 
-const BAR: Record<JobStatus, string> = {
-  QUEUED: 'bg-muted/40',
-  PROCESSING: 'bg-info',
-  RETRYING: 'bg-warn',
-  FAILED: 'bg-bad',
-  DEAD_LETTER: 'bg-bad/70',
-  COMPLETED: 'bg-ok',
-  CANCELLED: 'bg-muted/60',
-};
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const STATUS_MEANING: Record<JobStatus, string> = {
-  QUEUED: 'waiting to start',
-  PROCESSING: 'running now',
-  RETRYING: 'failed once, will try again',
-  FAILED: 'failed, will not be retried',
-  DEAD_LETTER: 'ran out of retries',
-  COMPLETED: 'finished successfully',
-  CANCELLED: 'stopped on purpose',
-};
+/** Counts up to `value` once, quickly; shows the number straight away without motion. */
+function useCountUp(value: number) {
+  const still = reducedMotion();
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (still) return;
+    let raf = 0;
+    const start = performance.now();
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - start) / 900);
+      setShown(Math.round(value * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, still]);
+  return still ? value : shown;
+}
 
 export default function Overview() {
   const { orgId, projectId, project } = useScope();
@@ -35,6 +35,15 @@ export default function Overview() {
   const overview = useQuery({
     queryKey: ['project', projectId, 'overview'],
     queryFn: () => api<OverviewData>(`/projects/${projectId}/overview`),
+  });
+  const analytics = useQuery({
+    queryKey: ['project', projectId, 'analytics', '24h', 'overview'],
+    queryFn: () => api<Analytics>(`/projects/${projectId}/analytics?range=24h`),
+    refetchInterval: 60_000,
+  });
+  const queues = useQuery({
+    queryKey: ['project', projectId, 'queues'],
+    queryFn: () => api<QueueRow[]>(`/projects/${projectId}/queues`),
   });
   const workers = useQuery({
     queryKey: ['project', projectId, 'workers'],
@@ -47,6 +56,7 @@ export default function Overview() {
   const o = overview.data;
   const failing = o.counts.FAILED + o.counts.DEAD_LETTER;
   const running = o.counts.PROCESSING + o.counts.RETRYING + o.counts.QUEUED;
+  const settled = o.counts.COMPLETED + o.counts.CANCELLED;
   const recoveryReady = o.setup.recoveryMode === 'PUSH' ? o.setup.webhookReady : Boolean(workers.data?.agents.length);
   const steps = [
     {
@@ -80,36 +90,18 @@ export default function Overview() {
   const doneCount = steps.filter((s) => s.done).length;
   const setupDone = doneCount === steps.length;
 
-  const actions = [
-    { id: 'jobs', title: 'Find a job', text: 'Search by id or name, filter by status or queue.', to: p('/jobs') },
-    {
-      id: 'errors',
-      title: 'Fix errors by cause',
-      text: 'See each bug once and retry its jobs after the fix.',
-      to: p('/errors'),
-    },
-    { id: 'alerts', title: 'Get alerted', text: 'Email, Slack or in-app when jobs fail or pile up.', to: p('/alerts') },
-    { id: 'docs', title: 'Connect your app', text: 'Copy-paste setup code for BullMQ or any runner.', to: p('/docs') },
-  ];
-
   return (
     <>
-      <PageHeader
-        title={project?.name ?? 'Overview'}
-        description={project?.description || undefined}
-        actions={
-          failing > 0 ? (
-            <Link
-              to={p('/jobs?view=failed')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-fg shadow-sm hover:bg-brand-hover"
-            >
-              Review failed jobs <ArrowRight aria-hidden className="h-4 w-4" />
-            </Link>
-          ) : undefined
-        }
-      />
+      <PageHeader title={project?.name ?? 'Overview'} description={project?.description || undefined} />
       <div className="flex flex-col gap-6">
-        <HealthBanner total={o.total} failing={failing} running={running} failedLink={p('/jobs?view=failed')} />
+        {o.total === 0 && (
+          <div className="flex items-center gap-3 rounded-xl border border-info/30 bg-info/10 px-4 py-3 text-sm">
+            <Plug aria-hidden className="h-5 w-5 shrink-0 text-info" />
+            <span>
+              <strong>Waiting for your first job.</strong> Follow the steps below; jobs appear here within seconds.
+            </span>
+          </div>
+        )}
 
         {!setupDone && (
           <section className="card overflow-hidden">
@@ -171,105 +163,31 @@ export default function Overview() {
           </section>
         )}
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat icon={<Layers />} label="Total jobs" value={number(o.total)} caption="Reported to this project" />
-          <Stat
-            icon={<CircleAlert />}
-            label="Needs attention"
-            value={number(failing)}
-            caption={failing ? 'Failed for good: click to review' : 'Nothing has failed for good'}
-            tone={failing ? 'bad' : undefined}
-            to={p('/jobs?view=failed')}
+        {o.total > 0 && (
+          <Summary
+            total={o.total}
+            completed={settled}
+            running={running}
+            failed={failing}
+            jobsLink={p('/jobs')}
+            failedLink={p('/jobs?view=failed')}
+            runningLink={p('/jobs?status=PROCESSING')}
           />
-          <Stat
-            icon={<Activity />}
-            label="New in 24 h"
-            value={number(o.last24h.created)}
-            caption="Jobs reported today"
-          />
-          <Stat
-            icon={<CircleCheck />}
-            label="Completed in 24 h"
-            value={number(o.last24h.completed)}
-            caption="Finished successfully"
-            tone={o.last24h.completed ? 'ok' : undefined}
-          />
-        </div>
+        )}
 
-        <Section title="Where your jobs are now" description="Click a status to list its jobs.">
-          {o.total === 0 ? (
-            <p className="text-sm text-muted">No jobs yet. They appear here as soon as your app reports one.</p>
-          ) : (
-            <>
-              <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-panel-2" aria-hidden>
-                {JOB_STATUSES.filter((s) => o.counts[s] > 0).map((s) => (
-                  <div key={s} className={BAR[s]} style={{ width: `${(o.counts[s] / o.total) * 100}%` }} />
-                ))}
-              </div>
-              <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {JOB_STATUSES.map((s) => (
-                  <li key={s}>
-                    <Link
-                      to={p(`/jobs?status=${s}`)}
-                      className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2 transition-colors hover:border-brand/50 hover:bg-panel-2"
-                    >
-                      <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${BAR[s]}`} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold">{STATUS_LABEL[s]}</span>
-                        <span className="block truncate text-xs text-muted">{STATUS_MEANING[s]}</span>
-                      </span>
-                      <span className="text-sm font-bold tabular-nums">{number(o.counts[s])}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Section>
+        <NeedsAttention
+          jobs={o.recentFailures}
+          failing={failing}
+          jobLink={(id) => p(`/jobs/${id}`)}
+          failedLink={p('/jobs?view=failed')}
+        />
+
+        <HourByHour data={analytics.data} loading={analytics.isPending} jobsLink={p('/jobs?view=failed')} />
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Section
-            title="Recent failures"
-            description="The latest jobs that stopped for good."
-            actions={
-              <Link to={p('/jobs?view=failed')} className="link text-sm">
-                All failed jobs
-              </Link>
-            }
-          >
-            {o.recentFailures.length === 0 ? (
-              <EmptyState
-                icon={<PartyPopper />}
-                title="No failed jobs"
-                description="Failures that need you will show up here."
-              />
-            ) : (
-              <ul className="-mx-2 flex flex-col">
-                {o.recentFailures.map((j) => (
-                  <li key={j.id}>
-                    <Link
-                      to={p(`/jobs/${j.id}`)}
-                      className="flex items-start justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-panel-2"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold">{j.name}</span>
-                        <span className="block truncate font-mono text-xs text-muted">
-                          {j.lastErrorType}: {j.lastErrorMessage}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 flex-col items-end gap-1">
-                        <StatusBadge status={j.status} />
-                        <span className="text-xs text-muted">{timeAgo(j.updatedAt)}</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
-          <Section
-            title="Top errors (7 days)"
-            description="The causes behind most failures."
+            title="Errors grouped by cause"
+            description="Failures with the same error are counted together, from the last 7 days."
             actions={
               <Link to={p('/errors')} className="link text-sm">
                 All errors
@@ -278,26 +196,26 @@ export default function Overview() {
           >
             {o.topErrors.length === 0 ? (
               <EmptyState
-                icon={<CircleCheck />}
+                icon={<CheckCircle2 />}
                 title="No errors"
                 description="Failures are grouped by error type, message and stack."
               />
             ) : (
-              <ul className="-mx-2 flex flex-col">
+              <ul className="flex flex-col gap-2">
                 {o.topErrors.map((g) => (
                   <li key={g.id}>
                     <Link
                       to={p(`/jobs?errorGroupId=${g.id}`)}
-                      className="flex items-start justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-panel-2"
+                      className="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2.5 transition-colors hover:border-brand/50 hover:bg-panel-2"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate font-mono text-sm font-semibold">{g.title}</span>
+                        <span className="block truncate font-mono text-[13px] font-bold">{g.title}</span>
                         <span className="block text-xs text-muted">
-                          {g.queueName} · {g.jobType} · last {timeAgo(g.lastSeenAt)}
+                          {g.queueName} · {g.jobType} · last seen {timeAgo(g.lastSeenAt)}
                         </span>
                       </span>
-                      <span className="shrink-0 rounded-full bg-bad/10 px-2 py-0.5 text-xs font-bold text-bad">
-                        {number(g.occurrences)}×
+                      <span className="shrink-0 rounded-full bg-bad/10 px-2 py-0.5 text-xs font-semibold text-bad">
+                        {number(g.occurrences)} {g.occurrences === 1 ? 'job' : 'jobs'}
                       </span>
                     </Link>
                   </li>
@@ -305,129 +223,404 @@ export default function Overview() {
               </ul>
             )}
           </Section>
+          <QueueHealth queues={queues.data} queuesLink={p('/queues')} />
         </div>
-
-        <section aria-labelledby="quick-actions">
-          <h2 id="quick-actions" className="mb-3 font-semibold">
-            What would you like to do?
-          </h2>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {actions.map((a) => (
-              <li key={a.id}>
-                <Link
-                  to={a.to}
-                  className="group card flex h-full flex-col gap-2 p-4 transition-colors hover:border-brand/50"
-                >
-                  <span
-                    aria-hidden
-                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-brand"
-                  >
-                    {pageById(a.id)?.icon}
-                  </span>
-                  <span className="flex items-center gap-1 text-sm font-semibold">
-                    {a.title}
-                    <ArrowRight
-                      aria-hidden
-                      className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100"
-                    />
-                  </span>
-                  <span className="text-xs leading-relaxed text-muted">{a.text}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
       </div>
     </>
   );
 }
 
-/** One sentence that answers "is everything OK?" before any numbers. */
-function HealthBanner({
+/** One panel instead of three count cards: the total, one sentence, one proportion line, three explained columns. */
+function Summary({
   total,
-  failing,
+  completed,
   running,
+  failed,
+  jobsLink,
   failedLink,
+  runningLink,
 }: {
   total: number;
-  failing: number;
+  completed: number;
   running: number;
+  failed: number;
+  jobsLink: string;
   failedLink: string;
+  runningLink: string;
 }) {
-  if (total === 0) {
-    return (
-      <div className="flex items-center gap-3 rounded-xl border border-info/30 bg-info/10 px-4 py-3 text-sm">
-        <Plug aria-hidden className="h-5 w-5 shrink-0 text-info" />
-        <span>
-          <strong>Waiting for your first job.</strong> Follow the steps below; jobs appear here within seconds.
-        </span>
-      </div>
-    );
-  }
-  if (failing > 0) {
-    return (
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-bad/30 bg-bad/10 px-4 py-3 text-sm">
-        <CircleAlert aria-hidden className="h-5 w-5 shrink-0 text-bad" />
-        <span className="flex-1">
-          <strong>
-            {number(failing)} {failing === 1 ? 'job has' : 'jobs have'} failed for good.
-          </strong>{' '}
-          Look at the error, ship a fix, then retry from the job page.
-        </span>
-        <Link to={failedLink} className="font-semibold text-bad underline underline-offset-2">
-          Open the list
-        </Link>
-      </div>
-    );
-  }
+  const shown = useCountUp(total);
+  const pct = total ? Math.round((completed / total) * 10_000) / 100 : 0;
+  // Small groups get a minimum width so they stay visible; the note under the line says so.
+  const parts = [
+    { key: 'done', n: completed, cls: 'bg-ok' },
+    { key: 'running', n: running, cls: 'bg-warn' },
+    { key: 'failed', n: failed, cls: 'bg-bad' },
+  ].filter((x) => x.n > 0);
+  const widths = parts.map((x) => Math.max(x.n / total, x.key === 'done' ? 0 : 0.04));
+  const sum = widths.reduce((a, b) => a + b, 0);
+  const boosted = parts.some((x) => x.key !== 'done' && x.n / total < 0.04);
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-ok/30 bg-ok/10 px-4 py-3 text-sm">
-      <CheckCircle2 aria-hidden className="h-5 w-5 shrink-0 text-ok" />
-      <span>
-        <strong>All clear.</strong> No job has failed for good
-        {running ? `; ${number(running)} still queued or running.` : '.'}
-      </span>
-    </div>
+    <section aria-labelledby="summary-title" className="card overflow-hidden">
+      <div className="flex flex-col gap-5 p-5 sm:p-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <h2 id="summary-title" className="text-sm font-medium text-muted">
+              Jobs in this project
+            </h2>
+            <p className="font-display text-4xl font-semibold tabular-nums">{number(shown)}</p>
+            <p className="text-sm text-muted">
+              {pct}% finished. {number(running)} waiting or running, {number(failed)} failed.
+            </p>
+          </div>
+          <Link to={jobsLink} className="link inline-flex items-center gap-1 text-sm">
+            See all jobs <ArrowRight aria-hidden className="h-4 w-4" />
+          </Link>
+        </div>
+        <div>
+          <div aria-hidden className="flex h-3 gap-1 overflow-hidden rounded-full">
+            {parts.map((x, i) => (
+              <span
+                key={x.key}
+                className={`dl-grow h-full rounded-full ${x.cls}`}
+                style={{ width: `${(widths[i]! / sum) * 100}%`, animationDelay: `${i * 0.15}s` }}
+              />
+            ))}
+          </div>
+          {boosted && (
+            <p className="mt-2 text-xs text-muted">
+              Small groups are drawn larger than their real share so you can see them.
+            </p>
+          )}
+        </div>
+      </div>
+      <ul className="grid grid-cols-1 divide-y divide-line border-t border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <li className="flex flex-col gap-1 p-5">
+          <span className="flex items-center gap-2 text-sm font-medium">
+            <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-ok" /> Finished
+          </span>
+          <span className="font-display text-2xl font-semibold tabular-nums">{number(completed)}</span>
+          <span className="text-xs text-muted">Completed, or stopped on purpose. Nothing to do.</span>
+        </li>
+        <li className="flex flex-col gap-1 p-5">
+          <span className="flex items-center gap-2 text-sm font-medium">
+            <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-warn" /> Waiting or running
+          </span>
+          <span className="font-display text-2xl font-semibold tabular-nums">{number(running)}</span>
+          <span className="text-xs text-muted">
+            Queued, running now, or about to try again.{' '}
+            <Link to={runningLink} className="link">
+              Running now
+            </Link>
+          </span>
+        </li>
+        <li className="flex flex-col gap-1 p-5">
+          <span className="flex items-center gap-2 text-sm font-medium">
+            <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-bad" /> Failed
+          </span>
+          <span className={`font-display text-2xl font-semibold tabular-nums ${failed ? 'text-bad' : ''}`}>
+            {number(failed)}
+          </span>
+          <span className="text-xs text-muted">
+            {failed ? (
+              <>
+                Will not run again until you retry them.{' '}
+                <Link to={failedLink} className="link">
+                  Review failed jobs →
+                </Link>
+              </>
+            ) : (
+              'Nothing has failed for good.'
+            )}
+          </span>
+        </li>
+      </ul>
+    </section>
   );
 }
 
-function Stat({
-  icon,
-  label,
-  value,
-  caption,
-  tone,
-  to,
+type Failure = OverviewData['recentFailures'][number];
+
+function NeedsAttention({
+  jobs,
+  failing,
+  jobLink,
+  failedLink,
 }: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  caption: string;
-  tone?: 'bad' | 'ok';
-  to?: string;
+  jobs: Failure[];
+  failing: number;
+  jobLink: (id: string) => string;
+  failedLink: string;
 }) {
-  const toneText = tone === 'bad' ? 'text-bad' : tone === 'ok' ? 'text-ok' : '';
-  const toneIcon = tone === 'bad' ? 'bg-bad/10 text-bad' : tone === 'ok' ? 'bg-ok/10 text-ok' : 'bg-panel-2 text-muted';
-  const body = (
-    <>
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-muted">{label}</p>
-        <span
-          aria-hidden
-          className={`flex h-7 w-7 items-center justify-center rounded-lg ${toneIcon} [&>svg]:h-4 [&>svg]:w-4`}
-        >
-          {icon}
-        </span>
+  const { projectId, role } = useScope();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const retry = useMutation({
+    mutationFn: (j: Failure) =>
+      api(`/projects/${projectId}/jobs/${j.id}/retry`, {
+        method: 'POST',
+        body: { idempotencyKey: `ui-${j.id}-${j.attemptCount}` },
+      }),
+    onSuccess: () => {
+      toast('Retry scheduled');
+      void qc.invalidateQueries({ queryKey: ['project', projectId] });
+    },
+    onError: (e) => toast(errorMessage(e), 'bad'),
+  });
+  const canRetry = can(role, 'MEMBER');
+  return (
+    <section aria-labelledby="attention-title" className="card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <div className="flex items-center gap-2.5">
+          <h2 id="attention-title" className="font-semibold">
+            Needs attention
+          </h2>
+          {failing > 0 && (
+            <span className="rounded-full bg-bad/10 px-2 py-0.5 text-xs font-semibold text-bad">
+              {number(failing)} failed
+            </span>
+          )}
+        </div>
+        <Link to={failedLink} className="link text-sm">
+          All failed jobs
+        </Link>
       </div>
-      <p className={`mt-2 text-3xl font-bold tracking-tight tabular-nums ${toneText}`}>{value}</p>
-      <p className="mt-1 text-xs text-muted">{caption}</p>
-    </>
+      {jobs.length === 0 ? (
+        <EmptyState
+          icon={<PartyPopper />}
+          title="No failed jobs"
+          description="Jobs that fail for good show up here, newest first."
+        />
+      ) : (
+        <ul className="divide-y divide-line">
+          {jobs.map((j) => (
+            <li key={j.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 hover:bg-panel-2/60">
+              <CircleAlert aria-hidden className="h-[18px] w-[18px] shrink-0 text-bad" />
+              <Link to={jobLink(j.id)} className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-[13px] font-bold">{j.name}</span>{' '}
+                <span className="block truncate font-mono text-xs text-bad">
+                  {j.lastErrorType}: {j.lastErrorMessage}
+                </span>
+              </Link>
+              <span className="hidden w-28 shrink-0 truncate font-mono text-xs text-muted md:block">{j.queue}</span>
+              <span className="flex shrink-0 flex-col items-end gap-0.5">
+                <StatusBadge status={j.status} />
+                <span className="text-xs text-muted">{timeAgo(j.updatedAt)}</span>
+              </span>
+              {canRetry && (
+                <button
+                  type="button"
+                  onClick={() => retry.mutate(j)}
+                  disabled={retry.isPending && retry.variables?.id === j.id}
+                  aria-label={`Retry ${j.name}`}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-soft disabled:opacity-60"
+                >
+                  <RotateCcw aria-hidden className="h-3.5 w-3.5" />
+                  Retry
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
-  return to ? (
-    <Link to={to} className="card block p-4 transition-colors hover:border-brand/50">
+}
+
+/** The last 24 hours as one line (jobs per hour), with a red dot on every hour where jobs failed for good. */
+function HourByHour({ data, loading, jobsLink }: { data?: Analytics; loading: boolean; jobsLink: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const body = (() => {
+    if (loading) return <Loading />;
+    if (!data) return <p className="text-sm text-muted">Could not load the last 24 hours.</p>;
+    // 15-minute buckets → hours
+    const per = Math.max(1, Math.round(3_600_000 / data.bucketMs));
+    const hours: { at: Date; jobs: number; failed: number }[] = [];
+    for (let i = 0; i < data.series.length; i += per) {
+      const chunk = data.series.slice(i, i + per);
+      hours.push({
+        at: new Date(chunk[0]!.bucket),
+        jobs: chunk.reduce((a, x) => a + x.created, 0),
+        failed: chunk.reduce((a, x) => a + x.finalFailures, 0),
+      });
+    }
+    const totalJobs = hours.reduce((a, h) => a + h.jobs, 0);
+    if (totalJobs === 0 && hours.every((h) => h.failed === 0)) {
+      return (
+        <p className="text-sm text-muted">No jobs in the last 24 hours. The line appears once jobs are reported.</p>
+      );
+    }
+    const W = 1100;
+    const H = 250;
+    const L = 56;
+    const R = 1040;
+    const T = 36;
+    const B = 200;
+    const max = Math.max(1, ...hours.map((h) => h.jobs));
+    const x = (i: number) => L + ((R - L) * i) / Math.max(1, hours.length - 1);
+    const y = (v: number) => B - ((B - T) * v) / max;
+    const pts = hours.map((h, i) => [x(i), y(h.jobs)] as const);
+    let d = `M ${pts[0]![0]} ${pts[0]![1]}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1]!;
+      const [x1, y1] = pts[i]!;
+      const mx = (x0 + x1) / 2;
+      d += ` C ${mx} ${y0}, ${mx} ${y1}, ${x1} ${y1}`;
+    }
+    const hhmm = (t: Date) => t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const badHours = hours.filter((h) => h.failed > 0);
+    const worst = badHours.reduce<(typeof hours)[number] | null>((w, h) => (!w || h.failed > w.failed ? h : w), null);
+    const headline = worst
+      ? `Failures happened in ${badHours.length} of the last ${hours.length} hours. The worst hour was ${hhmm(worst.at)}, with ${number(worst.failed)} failed ${worst.failed === 1 ? 'job' : 'jobs'}.`
+      : `No job failed for good in the last ${hours.length} hours.`;
+    const maxFail = Math.max(1, ...hours.map((h) => h.failed));
+    const h = hover === null ? null : hours[hover];
+    const onMove = (e: PointerEvent<SVGSVGElement>) => {
+      const box = svgRef.current?.getBoundingClientRect();
+      if (!box) return;
+      const px = ((e.clientX - box.left) / box.width) * W;
+      const i = Math.round(((px - L) / (R - L)) * (hours.length - 1));
+      setHover(i >= 0 && i < hours.length ? i : null);
+    };
+    return (
+      <>
+        <p className="mb-3 text-sm font-medium">{headline}</p>
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${W} ${H}`}
+          className="w-full touch-none"
+          role="img"
+          aria-label={`Jobs per hour over the last 24 hours. ${headline}`}
+          onPointerMove={onMove}
+          onPointerLeave={() => setHover(null)}
+        >
+          {[0, 0.5, 1].map((k) => (
+            <g key={k}>
+              <line x1={L} x2={R} y1={y(max * k)} y2={y(max * k)} className="stroke-line" strokeDasharray="4 6" />
+              <text x={L - 10} y={y(max * k) + 4} textAnchor="end" fontSize={12} className="fill-muted font-mono">
+                {number(Math.round(max * k))}
+              </text>
+            </g>
+          ))}
+          <path d={`${d} L ${R} ${B} L ${L} ${B} Z`} className="fill-brand/5" />
+          <path
+            d={d}
+            pathLength={1}
+            fill="none"
+            strokeWidth={3}
+            strokeLinecap="round"
+            className="dl-beat stroke-brand"
+          />
+          {hover !== null && (
+            <line x1={x(hover)} x2={x(hover)} y1={T - 10} y2={B} className="stroke-muted" strokeDasharray="3 4" />
+          )}
+          {hours.map((hr, i) =>
+            hr.failed > 0 ? (
+              <g key={i}>
+                <circle
+                  cx={x(i)}
+                  cy={y(hr.jobs)}
+                  r={6 + (hr.failed / maxFail) * 6}
+                  strokeWidth={3}
+                  className="fill-bad stroke-panel"
+                />
+                <text
+                  x={x(i)}
+                  y={y(hr.jobs) - 18}
+                  textAnchor="middle"
+                  fontSize={13}
+                  fontWeight={600}
+                  className="fill-bad"
+                >
+                  {number(hr.failed)} failed
+                </text>
+              </g>
+            ) : null,
+          )}
+          {hours.map((hr, i) =>
+            (i % 3 === 0 && i < hours.length - 2) || i === hours.length - 1 ? (
+              <text
+                key={i}
+                x={x(i)}
+                y={B + 28}
+                textAnchor={i === hours.length - 1 ? 'end' : 'middle'}
+                fontSize={12}
+                className="fill-muted font-mono"
+              >
+                {hhmm(hr.at)}
+              </text>
+            ) : null,
+          )}
+        </svg>
+        <p aria-live="polite" className="mt-2 min-h-5 text-sm text-muted">
+          {h
+            ? `${hhmm(h.at)}: ${number(h.jobs)} ${h.jobs === 1 ? 'job' : 'jobs'} started${h.failed ? `, ${number(h.failed)} failed for good` : ', none failed for good'}.`
+            : 'Point at the line to read any hour.'}
+        </p>
+      </>
+    );
+  })();
+  return (
+    <Section
+      title="Hour by hour"
+      description="The line shows how many jobs started each hour. Red dots mark hours where jobs failed for good."
+      actions={
+        <Link to={jobsLink} className="link text-sm">
+          Failed jobs
+        </Link>
+      }
+    >
       {body}
-    </Link>
-  ) : (
-    <div className="card p-4">{body}</div>
+    </Section>
+  );
+}
+
+function QueueHealth({ queues, queuesLink }: { queues?: QueueRow[]; queuesLink: string }) {
+  return (
+    <Section
+      title="Queue health"
+      description="Each queue in one line: is it keeping up, and has anything failed?"
+      actions={
+        <Link to={queuesLink} className="link text-sm">
+          All queues
+        </Link>
+      }
+    >
+      {!queues ? (
+        <Loading />
+      ) : queues.length === 0 ? (
+        <p className="text-sm text-muted">No queues yet. They appear when your app reports its first job.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {queues.slice(0, 6).map((q) => {
+            const c = q.counts as Partial<Record<string, number>>;
+            const failed = (c.FAILED ?? 0) + (c.DEAD_LETTER ?? 0);
+            const waiting = (c.QUEUED ?? 0) + (c.RETRYING ?? 0) + (c.PROCESSING ?? 0);
+            const [tone, tag] = q.paused
+              ? (['muted', 'Paused'] as const)
+              : failed > 0
+                ? (['warn', 'Has failures'] as const)
+                : (['ok', 'Healthy'] as const);
+            const dot = { muted: 'bg-muted', warn: 'bg-warn', ok: 'bg-ok' }[tone];
+            const text = { muted: 'text-muted', warn: 'text-warn', ok: 'text-ok' }[tone];
+            return (
+              <li key={q.id} className="flex items-start gap-3">
+                <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="truncate font-mono text-[13px] font-bold">{q.name}</span>
+                    <span className={`text-xs font-medium ${text}`}>{tag}</span>
+                  </span>
+                  <span className="text-xs text-muted">
+                    {number(waiting)} waiting or running · {number(failed)} failed
+                    {q.paused ? ' · not starting new jobs' : ''}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Section>
   );
 }

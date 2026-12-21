@@ -1,5 +1,22 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import {
+  ArrowRight,
+  BellRing,
+  Bug,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Code2,
+  History,
+  Layers,
+  PencilLine,
+  Play,
+  Radio,
+  RefreshCw,
+  RotateCcw,
+  Wrench,
+} from 'lucide-react';
 import { PLAN_LIMITS } from '@deadletter/shared/plans';
 import { Logo } from '../components/Logo';
 import { useClientConfig } from '../lib/client-config';
@@ -8,282 +25,461 @@ const SOURCE = 'https://github.com/prachi-sharma6/DeadLetter';
 const FREE = PLAN_LIMITS.FREE;
 
 const btn =
-  'inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors';
-const primary = `${btn} bg-brand text-brand-fg shadow-sm hover:bg-brand-hover`;
-const secondary = `${btn} border border-line bg-panel text-fg hover:border-muted/50`;
+  'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors';
+const primary = `${btn} bg-brand text-brand-fg hover:bg-brand-hover`;
+const secondary = `${btn} border border-line bg-panel text-fg hover:bg-panel-2`;
 const navLink = 'text-muted transition-colors hover:text-fg';
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-// ───────────────────────────── hero: example job feed ─────────────────────────────
-
-type Tone = 'ok' | 'bad' | 'warn';
-const TONE: Record<Tone, string> = {
-  ok: 'bg-ok/10 text-ok',
-  bad: 'bg-bad/10 text-bad',
-  warn: 'bg-warn/10 text-warn',
-};
-const FEED: [Tone, string, string, string, string][] = [
-  ['ok', 'Completed', 'send-receipt', 'emails.send', '412 ms'],
-  ['bad', 'Dead letter', 'charge-invoice', 'billing.charge', 'card_declined · attempt 5 of 5'],
-  ['ok', 'Completed', 'export-report', 'reports.export', '1.9 s'],
-  ['warn', 'Retrying', 'deliver-webhook', 'webhooks.deliver', 'ECONNRESET · next try in 30 s'],
-  ['ok', 'Completed', 'resize-image', 'media.resize', '2.4 s'],
-  ['ok', 'Completed', 'charge-invoice', 'billing.charge', 'Retried after the fix · 1.2 s'],
-  ['ok', 'Completed', 'sync-contacts', 'crm.sync', '880 ms'],
-  ['bad', 'Failed', 'send-receipt', 'emails.send', 'SMTP 550 · recipient rejected'],
-];
-
-function JobFeed() {
-  const [tick, setTick] = useState(0);
+/** Adds `dl-in` once the element scrolls into view, which starts its CSS animations (see index.css). */
+function useInView<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [inView, setInView] = useState(false);
   useEffect(() => {
-    if (reducedMotion()) return;
-    const t = setInterval(() => setTick((n) => n + 1), 3200);
-    return () => clearInterval(t);
-  }, []);
-  const rows = Array.from({ length: 6 }, (_, k) => FEED[(tick + FEED.length * 2 - k) % FEED.length]!);
+    const el = ref.current;
+    if (!el || inView) return;
+    const seen = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setInView(true);
+      },
+      { threshold: 0.3 },
+    );
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [inView]);
+  return [ref, inView ? 'dl-watch dl-in' : 'dl-watch'] as const;
+}
+
+const delay = (s: number) => ({ '--d': `${s}s` }) as CSSProperties;
+
+// ───────────────────────────── hero: one job failing and being retried ─────────────────────────────
+
+function RecoveryFlow() {
+  const [running, setRunning] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(timer.current ?? undefined), []);
+  const replay = () => {
+    setRunning(true);
+    clearTimeout(timer.current ?? undefined);
+    timer.current = setTimeout(() => setRunning(false), 900);
+  };
   return (
-    <figure className="dl-rise-2 m-0 overflow-hidden rounded-2xl border border-line bg-panel shadow-soft">
-      <figcaption className="flex items-center gap-2.5 border-b border-line px-5 py-3.5">
-        <span className="font-semibold">Recent jobs</span>
-        <span className="text-sm text-muted">example project</span>
-        <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-ok">
-          <span aria-hidden className="dl-pulse h-1.5 w-1.5 rounded-full bg-ok" />
-          Live
+    <figure className="dl-rise-2 m-0 flex flex-col gap-5 rounded-2xl border border-line bg-panel p-6 shadow-soft">
+      <figcaption className="flex items-center justify-between gap-3 border-b border-line pb-4">
+        <span className="flex items-center gap-2.5 text-sm font-medium">
+          <span aria-hidden className="dl-pulse h-2.5 w-2.5 rounded-full bg-brand" />
+          One job, from failure to recovery
         </span>
+        <button
+          type="button"
+          onClick={replay}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel-2 px-3 py-1.5 text-xs font-medium hover:bg-line/40"
+        >
+          <RefreshCw aria-hidden className="h-3.5 w-3.5" />
+          Run the example again
+        </button>
       </figcaption>
-      <ul aria-label="Example job feed" className="m-0 list-none p-0">
-        {rows.map(([tone, label, name, queue, note], k) => (
-          <li
-            key={`${tick - k}`}
-            className={`flex items-center gap-3.5 border-b border-line px-5 py-3 text-sm last:border-b-0 ${k === 0 && tick > 0 ? 'dl-enter' : ''}`}
-          >
+
+      <div className="flex items-start gap-3 rounded-xl border border-bad/30 bg-bad/10 p-4">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-bad/15 text-bad">
+          <CircleAlert aria-hidden className="h-[18px] w-[18px]" />
+        </span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[13px] font-bold">send-receipt</span>
+            <span className="rounded-full bg-bad px-2 py-0.5 text-xs font-medium text-panel">Failed</span>
+          </p>
+          <p className="font-mono text-xs text-bad">SmtpError: connection reset</p>
+          <p className="text-xs text-muted">Attempt 1 · emails queue</p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="h-px flex-1 bg-line" />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-panel-2 px-3 py-1 text-xs text-muted">
+          <Wrench aria-hidden className="h-3.5 w-3.5 text-brand" />
+          Cause fixed, Retry pressed
+        </span>
+        <span aria-hidden className="h-px flex-1 bg-line" />
+      </div>
+
+      <div
+        aria-live="polite"
+        className={`flex items-start gap-3 rounded-xl border p-4 transition-colors ${
+          running ? 'border-warn/30 bg-warn/10' : 'border-ok/30 bg-ok/10'
+        }`}
+      >
+        <span
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+            running ? 'bg-warn/15 text-warn' : 'bg-ok/15 text-ok'
+          }`}
+        >
+          {running ? (
+            <RefreshCw aria-hidden className="h-[18px] w-[18px] animate-spin" />
+          ) : (
+            <CircleCheck aria-hidden className="h-[18px] w-[18px]" />
+          )}
+        </span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[13px] font-bold">send-receipt</span>
             <span
-              className={`w-[86px] shrink-0 rounded-full px-2 py-0.5 text-center text-xs font-semibold ${TONE[tone]}`}
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${running ? 'bg-warn text-panel' : 'bg-ok text-panel'}`}
             >
-              {label}
+              {running ? 'Running' : 'Completed'}
             </span>
-            <span className="min-w-0 flex-1 truncate">
-              <span className="font-semibold">{name}</span>{' '}
-              <span className="font-mono text-xs text-muted">{queue}</span>
-            </span>
-            <span className="hidden max-w-[220px] truncate text-muted xl:block">{note}</span>
-            <span className="w-12 shrink-0 text-right font-mono text-xs text-muted">
-              {k === 0 ? 'now' : `${k * 7}s`}
-            </span>
-          </li>
-        ))}
-      </ul>
+          </p>
+          <p className={`font-mono text-xs ${running ? 'text-warn' : 'text-ok'}`}>
+            {running ? 'Running again in your worker…' : 'Receipt sent'}
+          </p>
+          <p className="text-xs text-muted">{running ? 'Attempt 2 · in progress' : 'Attempt 2 · 142 ms'}</p>
+        </div>
+      </div>
     </figure>
   );
 }
 
-// ───────────────────────────── how it works ─────────────────────────────
+// ───────────────────────────── how it works: a job travelling along four steps ─────────────────────────────
 
-const STEPS = [
+const STEPS: { icon: ReactNode; title: string; body: string; example: string; tone: 'brand' | 'bad' | 'ok' }[] = [
   {
-    title: 'Record',
-    body: 'The SDK reports every attempt from your workers as it happens.',
-    example:
-      'An invoice charge fails at 14:02. DeadLetter keeps the payload, the Stripe error, the stack trace and the logs for that attempt.',
+    icon: <Radio />,
+    title: 'Record every job',
+    body: 'Add the SDK once. Every job your app runs is recorded with its queue, timing and data.',
+    example: 'npm install @deadletter/sdk',
+    tone: 'brand',
   },
   {
-    title: 'Understand',
-    body: 'Failures with the same cause are grouped, and you are alerted once.',
-    example:
-      '41 charges fail with card_declined. You get one alert for one error group, with the first and last time it was seen.',
+    icon: <BellRing />,
+    title: 'Get told when one fails',
+    body: 'The moment a job fails, your team hears about it by Slack, email or in the app.',
+    example: 'send-receipt failed · alert sent',
+    tone: 'bad',
   },
   {
-    title: 'Recover',
-    body: 'Ship the fix, then retry one job or the whole group.',
-    example:
-      'You deploy the fix and retry the group. Your own worker runs all 41 jobs again, and each one is recorded as it completes.',
+    icon: <Layers />,
+    title: 'See the cause, grouped',
+    body: 'Failures with the same error are put together, so 300 failed jobs become a few causes.',
+    example: 'SmtpError · 9 jobs',
+    tone: 'bad',
+  },
+  {
+    icon: <RotateCcw />,
+    title: 'Fix it and retry',
+    body: 'Fix the cause or edit the job data, then retry one job or all of them in one click.',
+    example: 'Retried · Completed',
+    tone: 'ok',
   },
 ];
+const STEP_TONE = {
+  brand: { ring: 'border-brand text-brand', chip: 'bg-brand-soft text-fg' },
+  bad: { ring: 'border-bad text-bad', chip: 'bg-bad/10 text-bad' },
+  ok: { ring: 'border-ok text-ok', chip: 'bg-ok/10 text-ok' },
+};
 
 function HowItWorks() {
-  const [step, setStep] = useState(0);
+  const [ref, cls] = useInView<HTMLDivElement>();
   return (
-    <section id="how" className="mx-auto flex max-w-6xl flex-wrap gap-12 px-6 pt-24 pb-6">
-      <div className="min-w-[300px] flex-[1_1_340px]">
-        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">How it works</h2>
-        <div className="mt-7 flex flex-col" role="tablist" aria-label="Steps">
-          {STEPS.map((s, i) => (
-            <button
-              key={s.title}
-              type="button"
-              role="tab"
-              id={`step-${i}`}
-              aria-selected={step === i}
-              aria-controls="step-panel"
-              onClick={() => setStep(i)}
-              className={`flex flex-col gap-0.5 border-l-2 py-3.5 pl-5 text-left transition-colors ${
-                step === i ? 'border-brand' : 'border-line hover:border-muted/50'
-              }`}
-            >
-              <span className="text-lg font-bold">
-                {i + 1}. {s.title}
-              </span>
-              <span className="text-[15px] text-muted">{s.body}</span>
-            </button>
-          ))}
+    <section id="how-it-works" className="border-y border-line bg-panel-2 py-16">
+      <div className="mx-auto flex max-w-6xl flex-col gap-10 px-6">
+        <div className="flex max-w-2xl flex-col gap-2">
+          <h2 className="text-3xl font-semibold sm:text-4xl">How DeadLetter works</h2>
+          <p className="text-lg text-muted">Four steps from a silent background failure to a clean recovery.</p>
         </div>
-      </div>
-      <div
-        id="step-panel"
-        role="tabpanel"
-        aria-labelledby={`step-${step}`}
-        className="flex min-w-[300px] flex-[1.3_1_460px] items-center rounded-2xl bg-brand-soft p-10"
-      >
-        <p key={step} className="dl-enter m-0 text-xl leading-relaxed font-medium sm:text-2xl">
-          {STEPS[step]!.example}
-        </p>
+        <div ref={ref} className={`relative pt-2 ${cls}`}>
+          <span aria-hidden className="absolute top-[34px] right-[12.5%] left-[12.5%] hidden h-0.5 bg-line md:block" />
+          <span
+            aria-hidden
+            className="dl-line absolute top-[34px] right-[12.5%] left-[12.5%] hidden h-0.5 bg-brand md:block"
+          />
+          <span
+            aria-hidden
+            className="dl-dot absolute top-[28px] -ml-[7px] hidden h-3.5 w-3.5 rounded-full shadow md:block"
+          />
+          <ol className="relative grid grid-cols-1 gap-10 md:grid-cols-4 md:gap-6">
+            {STEPS.map((s, i) => (
+              <li
+                key={s.title}
+                className="dl-hide flex flex-col items-start gap-3 md:items-center md:text-center"
+                style={delay(i * 0.35)}
+              >
+                <span
+                  aria-hidden
+                  className={`dl-ping flex h-12 w-12 items-center justify-center rounded-full border-2 bg-panel [&>svg]:h-[22px] [&>svg]:w-[22px] ${STEP_TONE[s.tone].ring}`}
+                  style={delay(1.8 + i * 1.85)}
+                >
+                  {s.icon}
+                </span>
+                <span className="text-xs font-medium text-muted">Step {i + 1}</span>
+                <h3 className="font-display text-lg font-semibold">{s.title}</h3>
+                <p className="max-w-[260px] text-sm text-muted">{s.body}</p>
+                <code className={`rounded px-2.5 py-1 font-mono text-xs ${STEP_TONE[s.tone].chip}`}>{s.example}</code>
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
     </section>
   );
 }
 
-// ───────────────────────────── features, shown as product UI ─────────────────────────────
+// ───────────────────────────── features ─────────────────────────────
 
-function Fragment({ children }: { children: ReactNode }) {
+function FeatureCard({
+  icon,
+  title,
+  body,
+  className = '',
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  body: string;
+  className?: string;
+  children?: ReactNode;
+}) {
   return (
-    <div aria-hidden className="min-w-[300px] flex-[1_1_460px] rounded-2xl bg-panel p-6 shadow-soft">
-      {children}
-    </div>
-  );
-}
-
-function AttemptsFragment() {
-  const attempts: [boolean, string, string][] = [
-    [false, 'card_declined', '14:02'],
-    [false, 'card_declined', '14:03'],
-    [false, 'card_declined', '14:07'],
-    [true, 'after the fix · 1.2 s', '15:12'],
-  ];
-  return (
-    <Fragment>
-      <div className="mb-1.5 font-bold">
-        charge-invoice <span className="font-mono text-xs font-normal text-muted">inv_8f21c</span>
-      </div>
-      {attempts.map(([ok, note, at], i) => (
-        <div key={i} className="flex items-center gap-3.5 border-b border-line py-2.5 text-sm last:border-b-0">
-          <span className={`h-2 w-2 rounded-full ${ok ? 'bg-ok' : 'bg-bad'}`} />
-          <span className="w-20 font-semibold">Attempt {i + 1}</span>
-          <span className="flex-1 text-muted">{ok ? `Completed ${note}` : note}</span>
-          <span className="font-mono text-xs text-muted">{at}</span>
-        </div>
-      ))}
-    </Fragment>
-  );
-}
-
-function GroupFragment() {
-  const bars = [3, 2, 4, 3, 2, 3, 5, 12, 26, 38, 41, 30, 14, 6];
-  return (
-    <Fragment>
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="font-bold">StripeCardError: card_declined</span>
-        <span className="text-sm font-semibold text-bad">41 jobs</span>
-      </div>
-      <div className="mt-0.5 text-sm text-muted">billing.charge · first seen 14:02</div>
-      <div className="mt-5 flex h-24 items-end gap-1">
-        {bars.map((v, i) => (
+    <article
+      className={`group flex flex-col justify-between gap-5 rounded-2xl border border-line bg-panel p-6 shadow-soft transition-all hover:-translate-y-0.5 hover:border-brand/50 ${className}`}
+    >
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2.5">
           <span
-            key={i}
-            className={`flex-1 rounded-t-[3px] ${v > 10 ? 'bg-bad/80' : 'bg-line'}`}
-            style={{ height: `${Math.round((v / 41) * 100)}%` }}
-          />
-        ))}
+            aria-hidden
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand transition-transform group-hover:scale-105 [&>svg]:h-5 [&>svg]:w-5"
+          >
+            {icon}
+          </span>
+          <h3 className="font-semibold">{title}</h3>
+        </div>
+        <p className="text-sm text-muted">{body}</p>
       </div>
-    </Fragment>
+      {children}
+    </article>
   );
 }
-
-function RetryFragment() {
-  const [done, setDone] = useState(0);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-  useEffect(() => () => clearInterval(timer.current ?? undefined), []);
-  const run = () => {
-    if (timer.current) return;
-    if (done >= 41 || reducedMotion()) return setDone((d) => (d >= 41 ? 0 : 41));
-    timer.current = setInterval(() => {
-      setDone((d) => {
-        const next = Math.min(41, d + 3);
-        if (next >= 41 && timer.current) {
-          clearInterval(timer.current);
-          timer.current = null;
-        }
-        return next;
-      });
-    }, 60);
-  };
-  return (
-    <div className="min-w-[300px] flex-[1_1_460px] rounded-2xl bg-panel p-6 shadow-soft">
-      <div className="flex items-center gap-3.5">
-        <span className="flex-1 font-bold">{done >= 41 ? 'All 41 jobs recovered' : 'Retry the error group'}</span>
-        <span className="font-mono text-sm text-muted">{done} / 41</span>
-      </div>
-      <div
-        role="progressbar"
-        aria-label="Example retry progress"
-        aria-valuemin={0}
-        aria-valuemax={41}
-        aria-valuenow={done}
-        className="mt-3.5 h-2 overflow-hidden rounded-full bg-brand-soft"
-      >
-        <div
-          className="h-2 rounded-full bg-brand transition-[width] duration-300"
-          style={{ width: `${Math.round((done / 41) * 100)}%` }}
-        />
-      </div>
-      <div className="mt-5 flex items-center gap-3">
-        <button type="button" className={primary} onClick={run}>
-          {done >= 41 ? 'Reset' : 'Retry all 41'}
-        </button>
-        <span className="text-sm text-muted">An example: try it</span>
-      </div>
-    </div>
-  );
-}
-
-const FEATURES: { eyebrow: string; title: string; body: string; ui: ReactNode }[] = [
-  {
-    eyebrow: 'Every attempt, kept',
-    title: 'See exactly what happened.',
-    body: `Payload, error, stack trace, logs and timing for every try, kept for ${FREE.retentionDays} days. Passwords and tokens are redacted before they leave your process.`,
-    ui: <AttemptsFragment />,
-  },
-  {
-    eyebrow: 'Grouped by cause',
-    title: 'One problem, one alert.',
-    body: 'Failures with the same root cause become one error group with first and last seen, so you fix causes, not symptoms. Alerts have cooldowns and reach you in the app, by email or in Slack.',
-    ui: <GroupFragment />,
-  },
-  {
-    eyebrow: 'Recover in one action',
-    title: 'Fix it, then send it again.',
-    body: 'Retry one job or a whole group from the dashboard or the API. Your own worker runs it, through an agent that needs no open port, or a signed webhook.',
-    ui: <RetryFragment />,
-  },
-];
 
 function Features() {
   return (
-    <section id="features" aria-label="Features" className="mx-auto max-w-6xl px-6 py-16">
-      {FEATURES.map((f, i) => (
-        <div key={f.eyebrow} className={`flex flex-wrap items-center gap-16 py-12 ${i % 2 ? 'flex-row-reverse' : ''}`}>
-          <div className="flex min-w-[300px] flex-[1_1_380px] flex-col gap-2.5">
-            <span className="text-sm font-semibold text-brand">{f.eyebrow}</span>
-            <h3 className="text-2xl font-bold tracking-tight sm:text-3xl">{f.title}</h3>
-            <p className="max-w-md text-[17px] text-muted">{f.body}</p>
+    <section id="features" className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-16">
+      <div className="flex max-w-2xl flex-col gap-2">
+        <h2 className="text-3xl font-semibold sm:text-4xl">Built for teams running real queues</h2>
+        <p className="text-lg text-muted">
+          Everything you need to inspect, debug and recover background jobs without digging through server logs.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
+        <FeatureCard
+          className="md:col-span-7"
+          icon={<Bug />}
+          title="Errors grouped by cause"
+          body="Failures with the same error type, message and stack are put together, so you fix causes instead of scrolling through duplicates."
+        >
+          <div aria-hidden className="flex flex-col gap-2 rounded-xl border border-line bg-panel-2 p-3.5">
+            {[
+              ['SmtpError: connection reset', '9 jobs'],
+              ['StripeCardError: card_declined', '6 jobs'],
+            ].map(([name, n]) => (
+              <div
+                key={name}
+                className="flex items-center justify-between gap-2 rounded-lg border border-line bg-panel px-3 py-2 transition-transform group-hover:translate-x-1"
+              >
+                <span className="truncate font-mono text-xs font-bold">{name}</span>
+                <span className="shrink-0 rounded-full bg-bad/10 px-2 py-0.5 text-xs font-medium text-bad">{n}</span>
+              </div>
+            ))}
           </div>
-          {f.ui}
-        </div>
-      ))}
-      <p className="mt-6 text-center text-muted">
-        Also included: organizations and roles · scoped API keys · retry policies per queue · a full audit log
-      </p>
+        </FeatureCard>
+        <FeatureCard
+          className="md:col-span-5"
+          icon={<PencilLine />}
+          title="Edit data and run again"
+          body="Fix a wrong value in a job's data right in DeadLetter and run it again as a new job, without a deploy."
+        >
+          <div
+            aria-hidden
+            className="flex flex-col gap-1.5 rounded-xl border border-line bg-panel-2 p-3.5 font-mono text-xs"
+          >
+            <div className="flex items-center justify-between gap-2 text-muted">
+              <span>"to":</span>
+              <span className="rounded bg-ok/10 px-1.5 py-0.5 text-ok">"customer@example.com"</span>
+            </div>
+            <span className="flex items-center justify-end gap-1 pt-1 font-sans text-xs font-medium text-brand">
+              <Play className="h-3.5 w-3.5" /> Ready to run
+            </span>
+          </div>
+        </FeatureCard>
+        <FeatureCard
+          className="md:col-span-4"
+          icon={<History />}
+          title="Every attempt, kept"
+          body={`See each run in order: when it ran, how long it took and the exact error. Kept for ${FREE.retentionDays} days.`}
+        >
+          <div aria-hidden className="flex items-center gap-2">
+            <span className="rounded-full bg-bad/10 px-2 py-0.5 text-xs font-medium text-bad">#1 Failed</span>
+            <span className="h-px flex-1 bg-line" />
+            <span className="rounded-full bg-ok/10 px-2 py-0.5 text-xs font-medium text-ok">#2 Completed</span>
+          </div>
+        </FeatureCard>
+        <FeatureCard
+          className="md:col-span-4"
+          icon={<BellRing />}
+          title="Email, Slack and in-app alerts"
+          body="Choose when to be told: a job fails, a new error appears, or a queue backs up. Repeats are held back."
+        >
+          <div aria-hidden className="flex flex-wrap gap-2">
+            {['Slack', 'Email', 'In-app'].map((c) => (
+              <span
+                key={c}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-panel-2 px-2.5 py-1 text-xs font-medium"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-brand" />
+                {c}
+              </span>
+            ))}
+          </div>
+        </FeatureCard>
+        <FeatureCard
+          className="md:col-span-4"
+          icon={<Code2 />}
+          title="Works with your stack"
+          body="One line for BullMQ, track() for any Node.js function, and an HTTP API for every other language."
+        >
+          <div aria-hidden className="flex flex-wrap gap-2">
+            {['BullMQ', 'Node.js', 'HTTP API'].map((c) => (
+              <span
+                key={c}
+                className="rounded-lg border border-line bg-panel-2 px-2.5 py-1 font-mono text-xs text-muted"
+              >
+                {c}
+              </span>
+            ))}
+          </div>
+        </FeatureCard>
+        <QueueHealth />
+      </div>
     </section>
+  );
+}
+
+// ───────────────────────────── the last 24 hours as a station line ─────────────────────────────
+
+/** Example day. Index 0 = 24 hours ago, 23 = now. */
+const FAILED: Record<number, number> = { 16: 2, 19: 3, 22: 4, 23: 9 };
+const RETRIED = new Set([5, 13]);
+const QUEUES: [string, string, 'warn' | 'ok', string][] = [
+  ['emails', 'Slow. 14 jobs waiting, 9 failed today.', 'warn', 'Needs attention'],
+  ['billing', '3 jobs waiting. Keeping up.', 'ok', 'Healthy'],
+  ['reports', '6 jobs waiting. Keeping up.', 'ok', 'Healthy'],
+];
+
+function QueueHealth() {
+  const [ref, cls] = useInView<HTMLDivElement>();
+  const L = 16;
+  const R = 740;
+  const Y = 52;
+  const x = (i: number) => L + ((R - L) * i) / 23;
+  const label = (i: number) => (i === 23 ? 'now' : `${24 - i} h ago`);
+  return (
+    <div
+      ref={ref}
+      className={`mt-2 grid grid-cols-1 items-center gap-8 border-t border-line pt-8 md:col-span-12 lg:grid-cols-12 ${cls}`}
+    >
+      <div className="flex flex-col gap-3 lg:col-span-4">
+        <span className="text-xs font-medium text-brand">Queue health at a glance</span>
+        <h3 className="font-display text-2xl font-semibold">See your last 24 hours in one line</h3>
+        <p className="text-sm text-muted">
+          Each stop on the line is one hour. A hollow stop means every job completed. An amber ring means some jobs were
+          retried. A red stop means some failed, with the number above it.
+        </p>
+      </div>
+      <div className="flex flex-col gap-6 lg:col-span-8">
+        <svg
+          viewBox="0 0 760 110"
+          className="w-full"
+          role="img"
+          aria-label="Example day: failures 8 hours ago (2), 5 hours ago (3), 2 hours ago (4) and now (9); retries 19 and 11 hours ago; every other hour completed"
+        >
+          <line x1={L} x2={R} y1={Y} y2={Y} strokeWidth={4} strokeLinecap="round" className="stroke-line" />
+          <line
+            x1={L}
+            x2={R}
+            y1={Y}
+            y2={Y}
+            strokeWidth={4}
+            strokeLinecap="round"
+            className="dl-line stroke-brand [transform-box:fill-box]"
+          />
+          {Array.from({ length: 24 }, (_, i) => {
+            const f = FAILED[i];
+            const r = f ? 7 + f * 0.7 : 6;
+            return (
+              <g key={i} className="dl-hide" style={delay(i * 0.065)}>
+                <title>
+                  {label(i)} · {f ? `${f} failed` : RETRIED.has(i) ? 'some jobs retried' : 'all jobs completed'}
+                </title>
+                {f ? (
+                  <>
+                    <circle cx={x(i)} cy={Y} r={r} strokeWidth={3} className="fill-bad stroke-bg" />
+                    <text
+                      x={x(i)}
+                      y={Y - r - 8}
+                      textAnchor="middle"
+                      fontSize={13}
+                      fontWeight={600}
+                      className="fill-bad"
+                    >
+                      {f}
+                    </text>
+                  </>
+                ) : (
+                  <circle
+                    cx={x(i)}
+                    cy={Y}
+                    r={r}
+                    strokeWidth={RETRIED.has(i) ? 3.5 : 2.5}
+                    className={`fill-bg ${RETRIED.has(i) ? 'stroke-warn' : 'stroke-brand'}`}
+                  />
+                )}
+              </g>
+            );
+          })}
+          {[
+            [0, '24 h ago'],
+            [12, '12 h ago'],
+          ].map(([i, t]) => (
+            <text
+              key={t}
+              x={x(i as number)}
+              y={Y + 36}
+              textAnchor={i === 0 ? 'start' : 'middle'}
+              fontSize={12}
+              className="fill-muted font-mono"
+            >
+              {t}
+            </text>
+          ))}
+          <text x={R} y={Y + 36} textAnchor="end" fontSize={12} fontWeight={700} className="fill-brand font-mono">
+            Now
+          </text>
+        </svg>
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {QUEUES.map(([q, sub, tone, tag]) => (
+            <li key={q} className="flex items-start gap-3">
+              <span
+                aria-hidden
+                className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${tone === 'warn' ? 'bg-warn' : 'bg-ok'}`}
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="font-mono text-xs font-bold">{q}</span>
+                <span className={`text-xs font-medium ${tone === 'warn' ? 'text-warn' : 'text-ok'}`}>{tag}</span>
+                <span className="text-xs text-muted">{sub}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted">Example data.</p>
+      </div>
+    </div>
   );
 }
 
@@ -318,19 +514,22 @@ instrumentBullMQ(dl, worker);`,
     ],
   ];
   return (
-    <section id="setup" className="mx-auto flex max-w-6xl flex-wrap items-center gap-12 px-6 py-12">
+    <section id="setup" className="mx-auto flex max-w-6xl flex-wrap items-center gap-12 px-6 pb-16">
       <div className="min-w-[300px] flex-[1_1_340px]">
-        <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Set up in five minutes</h2>
+        <h2 className="text-3xl font-semibold sm:text-4xl">Set up in five minutes</h2>
         <p className="mt-3 text-lg text-muted">
           Install <code className="font-mono text-base">@deadletter/sdk</code> and wrap your worker. No dependencies,
           Node.js 20 or newer.
         </p>
-        <Link className="mt-5 inline-block font-semibold text-brand hover:underline" to="/getting-started">
-          Read the 5-minute guide →
+        <Link
+          className="mt-5 inline-flex items-center gap-1.5 font-semibold text-brand hover:underline"
+          to="/getting-started"
+        >
+          Read the 5-minute guide <ArrowRight aria-hidden className="h-4 w-4" />
         </Link>
       </div>
-      <div className="min-w-[300px] flex-[1_1_560px] overflow-hidden rounded-2xl border border-line bg-panel-2">
-        <div role="tablist" aria-label="Code examples" className="flex gap-1 border-b border-line p-2">
+      <div className="min-w-[300px] flex-[1_1_560px] overflow-hidden rounded-2xl border border-line bg-panel">
+        <div role="tablist" aria-label="Code examples" className="flex gap-1 border-b border-line bg-panel-2 p-2">
           {snippets.map(([label], i) => (
             <button
               key={label}
@@ -354,6 +553,56 @@ instrumentBullMQ(dl, worker);`,
   );
 }
 
+// ───────────────────────────── free plan ─────────────────────────────
+
+function FreePlan() {
+  const facts = [
+    `${FREE.jobsPerProjectPerDay.toLocaleString('en')} jobs per project per day`,
+    `${FREE.retentionDays} days of job history`,
+    'Retry and replay, one job or many',
+    'Email, Slack and in-app alerts',
+    `Up to ${FREE.projectsPerOrg} projects`,
+    `Up to ${FREE.membersPerOrg} team members`,
+  ];
+  return (
+    <section id="pricing" className="mx-auto max-w-6xl px-6 pb-16">
+      <div className="grid grid-cols-1 items-center gap-8 rounded-2xl border border-line bg-panel p-8 shadow-soft lg:grid-cols-12">
+        <div className="flex flex-col gap-3 lg:col-span-7">
+          <span className="self-start rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand">
+            Free plan
+          </span>
+          <h2 className="text-3xl font-semibold">Monitor your jobs for free</h2>
+          <p className="max-w-prose text-muted">
+            Everything you need to track background jobs, with limits that suit a small team or a side project.
+          </p>
+          <ul className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-2">
+            {facts.map((f) => (
+              <li key={f} className="flex items-center gap-2 text-sm">
+                <Check aria-hidden className="h-[18px] w-[18px] shrink-0 text-ok" />
+                {f}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="flex flex-col gap-4 rounded-xl border border-line bg-panel-2 p-6 lg:col-span-5">
+          <div className="flex items-baseline justify-between">
+            <span className="font-semibold">Free</span>
+            <span className="font-display text-3xl font-semibold">
+              $0 <span className="font-sans text-xs font-normal text-muted">/ month</span>
+            </span>
+          </div>
+          <p className="text-xs text-muted">
+            Runs on free hosting: no uptime guarantee, and the first request after a quiet period can be slow.
+          </p>
+          <Link className={`${primary} w-full py-2.5`} to="/signup">
+            Create free account <ArrowRight aria-hidden className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // ───────────────────────────── page ─────────────────────────────
 
 /** Public home page for signed-out visitors. */
@@ -362,13 +611,13 @@ export default function Landing() {
   const statusPage = config.data?.statusPageUrl;
   return (
     <div className="min-h-full">
-      <header className="sticky top-0 z-10 border-b border-line bg-bg/85 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-panel/95">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
           <Link to="/" className="text-lg">
             <Logo />
           </Link>
-          <nav aria-label="Sections" className="hidden flex-1 gap-7 text-[15px] md:flex">
-            <a className={navLink} href="#how">
+          <nav aria-label="Sections" className="hidden flex-1 gap-6 text-sm font-medium md:flex">
+            <a className={navLink} href="#how-it-works">
               How it works
             </a>
             <a className={navLink} href="#features">
@@ -378,81 +627,57 @@ export default function Landing() {
               Setup
             </a>
             <a className={navLink} href="#pricing">
-              Pricing
+              Free plan
             </a>
           </nav>
           <nav aria-label="Account" className="ml-auto flex items-center gap-2 md:ml-0">
-            <Link className={`${btn} text-fg hover:bg-panel-2`} to="/login">
+            <Link className={`${btn} text-muted hover:bg-panel-2 hover:text-fg`} to="/login">
               Sign in
             </Link>
             <Link className={primary} to="/signup">
-              Start free
+              Create account
             </Link>
           </nav>
         </div>
       </header>
 
       <main>
-        <section className="mx-auto flex max-w-6xl flex-wrap items-center gap-14 px-6 pt-20 pb-20">
-          <div className="dl-rise flex min-w-[300px] flex-[1_1_420px] flex-col gap-6">
-            <span className="self-start rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand">
-              Free plan · no card required
-            </span>
-            <h1 className="text-4xl leading-[1.08] font-bold tracking-tight sm:text-5xl lg:text-[54px]">
-              Failed background jobs, handled calmly.
+        <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-6 py-16 lg:grid-cols-2">
+          <div className="dl-rise flex flex-col gap-6">
+            <h1 className="text-4xl leading-[1.1] font-bold sm:text-5xl">
+              Know why every background job failed, and fix it fast.
             </h1>
-            <p className="max-w-xl text-lg text-muted sm:text-[19px]">
-              DeadLetter records every attempt your workers make, groups failures by cause, and lets you retry them once
-              the fix is out. One line for BullMQ, a small HTTP API for everything else.
+            <p className="max-w-prose text-lg text-muted">
+              DeadLetter records every background job your app runs, like sending emails or syncing data. It groups
+              failures by their cause, alerts your team, and lets you retry failed jobs in one click.
             </p>
-            <div className="flex flex-wrap gap-3">
-              <Link className={`${primary} px-5 py-3 text-base`} to="/signup">
-                Start for free
+            <div className="flex flex-wrap items-center gap-3">
+              <Link className={`${primary} px-5 py-2.5`} to="/signup">
+                Create free account <ArrowRight aria-hidden className="h-4 w-4" />
               </Link>
-              <a className={`${secondary} px-5 py-3 text-base`} href="#how">
+              <a className={`${secondary} px-5 py-2.5`} href="#how-it-works">
                 See how it works
               </a>
             </div>
+            <ul className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted">
+              {['Free plan', 'Slack, email and in-app alerts', 'Works with BullMQ and any Node.js job'].map((t) => (
+                <li key={t} className="flex items-center gap-2">
+                  <CircleCheck aria-hidden className="h-[18px] w-[18px] text-ok" />
+                  {t}
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="min-w-[300px] flex-[1_1_480px]">
-            <JobFeed />
-          </div>
-        </section>
-
-        <section aria-label="Works with" className="border-y border-line bg-panel">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-10 gap-y-3 px-6 py-5 text-[15px] text-muted">
-            <span>Works with</span>
-            <span className="font-semibold text-fg">BullMQ</span>
-            <span className="font-semibold text-fg">Any Node.js function</span>
-            <span className="font-semibold text-fg">HTTP API, any language</span>
-            <span className="font-semibold text-fg">Slack and email alerts</span>
-          </div>
+          <RecoveryFlow />
         </section>
 
         <HowItWorks />
         <Features />
         <Setup />
-
-        <section
-          id="pricing"
-          className="mx-auto flex max-w-4xl flex-col items-center gap-3.5 px-6 pt-14 pb-24 text-center"
-        >
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Free while you start</h2>
-          <p className="text-lg text-muted">
-            {FREE.projectsPerOrg} projects · {FREE.membersPerOrg} team members ·{' '}
-            {FREE.jobsPerProjectPerDay.toLocaleString('en')} jobs per project per day · {FREE.retentionDays} days of
-            history · {FREE.maxPayloadBytes / 1024} KB payloads
-          </p>
-          <Link className={`${primary} mt-2 px-5 py-3 text-base`} to="/signup">
-            Create your free account
-          </Link>
-          <p className="mt-2 max-w-lg text-sm text-muted">
-            Runs on free hosting: no uptime guarantee, and the first request after a quiet period can be slow.
-          </p>
-        </section>
+        <FreePlan />
       </main>
 
-      <footer className="border-t border-line">
+      <footer className="border-t border-line bg-panel">
         <div className="mx-auto flex max-w-6xl flex-wrap gap-x-7 gap-y-2 px-6 py-7 text-sm text-muted">
           <span>© {new Date().getFullYear()} DeadLetter</span>
           <Link className={navLink} to="/getting-started">

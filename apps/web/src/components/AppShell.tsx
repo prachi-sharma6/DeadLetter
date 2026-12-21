@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
-import { BookOpen, ChevronRight, LogOut, Menu, Monitor, Moon, Search, Sun, X } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, LogOut, Monitor, Moon, Search, Sun } from 'lucide-react';
 import { api, errorMessage } from '../lib/api';
 import { number } from '../lib/format';
 import { useLiveUpdates, type LiveState } from '../lib/live';
-import { GROUP_HINT, PAGES, PROJECT_GROUPS, pageForPath, pageHref, type PageInfo } from '../lib/pages';
+import { PAGES, pageForPath, pageHref, type PageInfo } from '../lib/pages';
 import { can, lastProject, projectPath, rememberProject, useMe, useOrgProjects, useScope } from '../lib/session';
 import { setTheme, useTheme, type ThemeChoice } from '../lib/theme';
 import type { Overview } from '../lib/types';
@@ -36,78 +36,55 @@ function useAttention(projectId: string) {
   return c ? c.FAILED + c.DEAD_LETTER : 0;
 }
 
-function NavItem({ page, to, badge }: { page: PageInfo; to: string; badge?: number }) {
+function TabLink({ page, to, badge }: { page: PageInfo; to: string; badge?: number }) {
   return (
     <NavLink
       to={to}
       end={page.id === 'overview'}
       title={page.summary}
       className={({ isActive }) =>
-        `group relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors ${
-          isActive ? 'bg-brand-soft font-semibold text-brand' : 'text-muted hover:bg-panel-2 hover:text-fg'
+        `flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-3 text-sm font-medium whitespace-nowrap transition-colors ${
+          isActive ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-fg'
         }`
       }
     >
-      {({ isActive }) => (
-        <>
-          {isActive && <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-3 w-1 rounded-r bg-brand" />}
-          <span aria-hidden className="shrink-0">
-            {page.icon}
-          </span>
-          <span className="min-w-0 flex-1 truncate">{page.label}</span>
-          {badge ? (
-            <span className="rounded-full bg-bad px-1.5 py-px text-[11px] leading-4 font-semibold text-white">
-              {number(badge)}
-              <span className="sr-only"> to review</span>
-            </span>
-          ) : null}
-        </>
-      )}
+      {page.label}
+      {badge ? (
+        <span className="rounded-full bg-bad px-1.5 py-px text-[11px] leading-4 font-semibold text-white">
+          {number(badge)}
+          <span className="sr-only"> to review</span>
+        </span>
+      ) : null}
     </NavLink>
   );
 }
 
-function GroupTitle({ title }: { title: string }) {
+/** Organization pages, in a small menu so the tab row stays about the project. Closes on navigation (remounted). */
+function OrgMenu({ orgId, pages }: { orgId: string; pages: PageInfo[] }) {
   return (
-    <>
-      <span className="text-[11px] font-bold tracking-wider text-fg/70 uppercase">{title}</span>
-      {GROUP_HINT[title] && <span className="text-[11px] text-muted">{GROUP_HINT[title]}</span>}
-    </>
-  );
-}
-
-function NavGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <p className="flex items-baseline justify-between px-2.5 pb-1">
-        <GroupTitle title={title} />
-      </p>
-      {children}
-    </div>
-  );
-}
-
-/** Organization pages fold away while you work in a project, and open by themselves when you are on one. */
-function FoldingGroup({ title, startOpen, children }: { title: string; startOpen: boolean; children: ReactNode }) {
-  // null until the user clicks: then their choice wins over the automatic one.
-  const [choice, setChoice] = useState<boolean | null>(null);
-  const open = choice ?? startOpen;
-  const setOpen = (fn: (v: boolean) => boolean) => setChoice(fn(open));
-  return (
-    <div className="flex flex-col gap-0.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 rounded-md px-2.5 pb-1 text-left hover:text-fg"
-      >
-        <ChevronRight aria-hidden className={`h-3 w-3 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
-        <span className="flex flex-1 items-baseline justify-between">
-          <GroupTitle title={title} />
-        </span>
-      </button>
-      {open && children}
-    </div>
+    <details className="group relative">
+      <summary className="flex cursor-pointer list-none items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-panel-2 hover:text-fg [&::-webkit-details-marker]:hidden">
+        Organization
+        <ChevronDown aria-hidden className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+      </summary>
+      <ul className="absolute right-0 z-40 mt-1 w-56 rounded-xl border border-line bg-panel p-1.5 shadow-lg">
+        {pages.map((p) => (
+          <li key={p.id}>
+            <NavLink
+              to={`/o/${orgId}${p.path}`}
+              className={({ isActive }) =>
+                `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm ${isActive ? 'bg-brand-soft font-semibold text-brand' : 'hover:bg-panel-2'}`
+              }
+            >
+              <span aria-hidden className="text-muted [&>svg]:h-4 [&>svg]:w-4">
+                {p.icon}
+              </span>
+              {p.label}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -158,35 +135,36 @@ function Switchers() {
   const projects = useOrgProjects(orgId);
   const navigate = useNavigate();
   return (
-    <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5 rounded-xl border border-line bg-panel-2/60 p-2">
-      <>
-        <label className="px-1 text-[11px] font-semibold text-muted" htmlFor="org-switch">
-          Org
-        </label>
-        <select
-          id="org-switch"
-          title="Organization"
-          className="input min-w-0 px-2 py-1 text-[13px] font-medium"
-          value={orgId ?? ''}
-          onChange={(e) => void navigate(`/o/${e.target.value}/projects`)}
-        >
-          {!orgId && <option value="">Choose organization…</option>}
-          {me.data?.orgs.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
-      </>
+    <div className="flex min-w-0 items-center gap-2">
+      <label className="sr-only" htmlFor="org-switch">
+        Organization
+      </label>
+      <select
+        id="org-switch"
+        title="Organization"
+        className="input w-auto max-w-40 min-w-0 px-2 py-1 text-[13px] font-medium"
+        value={orgId ?? ''}
+        onChange={(e) => void navigate(`/o/${e.target.value}/projects`)}
+      >
+        {!orgId && <option value="">Choose organization…</option>}
+        {me.data?.orgs.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+      </select>
       {orgId && (
         <>
-          <label className="px-1 text-[11px] font-semibold text-muted" htmlFor="project-switch">
+          <span aria-hidden className="text-muted">
+            /
+          </span>
+          <label className="sr-only" htmlFor="project-switch">
             Project
           </label>
           <select
             id="project-switch"
             title="Project"
-            className="input min-w-0 px-2 py-1 text-[13px] font-medium"
+            className="input w-auto max-w-48 min-w-0 px-2 py-1 text-[13px] font-medium"
             value={projectId ?? ''}
             onChange={(e) =>
               void navigate(e.target.value ? projectPath(orgId, e.target.value) : `/o/${orgId}/projects`)
@@ -307,10 +285,6 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  // The mobile menu stays open only on the page where it was opened, so following a link closes it.
-  const [openOn, setOpenOn] = useState<string | null>(null);
-  const open = openOn === location.pathname;
-  const setOpen = (v: boolean) => setOpenOn(v ? location.pathname : null);
   const [jumping, setJumping] = useState(false);
   const openJump = useCallback(() => setJumping(true), []);
   useJumpShortcut(openJump);
@@ -330,135 +304,82 @@ export function AppShell() {
   const projectPages = PAGES.filter((p) => p.scope === 'project');
   const orgPages = PAGES.filter((p) => p.scope === 'org' && (!p.adminOnly || !orgId || can(role, 'ADMIN')));
 
-  const nav = (
-    <nav aria-label="Main" className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 pt-1 pb-3">
-      <Switchers />
-      {orgId && projectId ? (
-        PROJECT_GROUPS.map((group) => (
-          <NavGroup key={group} title={group}>
-            {projectPages
-              .filter((p) => p.group === group)
-              .map((p) => (
-                <NavItem
-                  key={p.id}
-                  page={p}
-                  to={projectPath(orgId, projectId, p.path)}
-                  badge={p.id === 'jobs' ? attention : undefined}
-                />
-              ))}
-          </NavGroup>
-        ))
-      ) : orgId ? (
-        <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-xs text-muted">
-          Choose a project above to see its jobs, errors and alerts.
-        </p>
-      ) : null}
-      {fallbackOrg && (
-        <FoldingGroup title="Organization" startOpen={!projectId}>
-          {orgPages.map((p) => (
-            <NavItem key={p.id} page={p} to={`/o/${fallbackOrg}${p.path}`} />
-          ))}
-        </FoldingGroup>
-      )}
-      <div className="mt-auto flex flex-col gap-1 border-t border-line pt-2">
-        <div className="flex items-center gap-2 rounded-lg p-1.5">
-          <Link
-            to="/account"
-            title="Your account: profile, password, devices"
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 hover:bg-panel-2"
-          >
-            <span
-              aria-hidden
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand"
-            >
-              {initials(me?.user.name ?? '')}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold">{me?.user.name}</span>
-              <span className="block truncate text-xs text-muted">
-                <span className="sr-only">Account: </span>
-                {me?.user.email}
-              </span>
-            </span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => logout.mutate()}
-            title="Sign out"
-            className="rounded-lg p-2 text-muted transition-colors hover:bg-panel-2 hover:text-fg"
-          >
-            <LogOut aria-hidden className="h-4 w-4" />
-            <span className="sr-only">Sign out</span>
-          </button>
-        </div>
-      </div>
-    </nav>
-  );
-
   return (
-    <div className="flex min-h-full">
+    <div className="flex min-h-full flex-col">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-panel focus:p-2"
       >
         Skip to content
       </a>
-      <aside className="sticky top-0 hidden h-screen w-[17rem] shrink-0 flex-col border-r border-line bg-panel lg:flex">
-        <Link to="/" className="flex items-center px-5 pt-5 pb-4">
-          <Logo size={26} />
-        </Link>
-        {nav}
-      </aside>
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <button
-            type="button"
-            aria-label="Close menu"
-            className="absolute inset-0 bg-fg/30"
-            onClick={() => setOpen(false)}
-          />
-          <aside className="relative flex h-full w-72 max-w-[85%] flex-col bg-panel">
-            <div className="flex items-center justify-between px-4 py-3">
-              <Logo size={22} />
-              <Button variant="ghost" size="sm" aria-label="Close menu" onClick={() => setOpen(false)}>
-                <X aria-hidden className="h-4 w-4" />
-              </Button>
-            </div>
-            {nav}
-          </aside>
-        </div>
-      )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur sm:px-6">
-          <Button variant="ghost" size="sm" className="lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}>
-            <Menu aria-hidden className="h-5 w-5" />
-          </Button>
-          <Breadcrumbs />
-          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-            <span className="hidden md:block md:w-52">
-              <JumpButton onOpen={openJump} />
-            </span>
-            <span className="md:hidden">
-              <JumpButton onOpen={openJump} compact />
-            </span>
-            <Link
-              to="/getting-started"
-              title="Getting started guide"
-              className="rounded-lg p-1.5 text-muted hover:bg-panel-2 hover:text-fg"
-            >
-              <BookOpen aria-hidden className="h-4 w-4" />
-              <span className="sr-only">Getting started guide</span>
+      <header className="sticky top-0 z-30 border-b border-line bg-panel">
+        <nav aria-label="Main">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
+            <Link to="/" className="flex shrink-0 items-center">
+              <Logo size={24} />
             </Link>
-            {projectId && <LiveBadge state={live} />}
-            {projectId && <NotificationBell />}
-            <ThemeSwitch />
+            <Switchers />
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <span className="hidden md:block md:w-56">
+                <JumpButton onOpen={openJump} />
+              </span>
+              <span className="md:hidden">
+                <JumpButton onOpen={openJump} compact />
+              </span>
+              <Link
+                to="/getting-started"
+                title="Getting started guide"
+                className="rounded-lg p-1.5 text-muted hover:bg-panel-2 hover:text-fg"
+              >
+                <BookOpen aria-hidden className="h-4 w-4" />
+                <span className="sr-only">Getting started guide</span>
+              </Link>
+              {projectId && <LiveBadge state={live} />}
+              {projectId && <NotificationBell />}
+              <ThemeSwitch />
+              {fallbackOrg && <OrgMenu key={location.pathname} orgId={fallbackOrg} pages={orgPages} />}
+              <Link
+                to="/account"
+                title={`Your account: ${me?.user.name ?? ''} (${me?.user.email ?? ''})`}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand hover:ring-2 hover:ring-brand/30"
+              >
+                <span aria-hidden>{initials(me?.user.name ?? '')}</span>
+                <span className="sr-only">Account: {me?.user.email}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => logout.mutate()}
+                title="Sign out"
+                className="rounded-lg p-1.5 text-muted transition-colors hover:bg-panel-2 hover:text-fg"
+              >
+                <LogOut aria-hidden className="h-4 w-4" />
+                <span className="sr-only">Sign out</span>
+              </button>
+            </div>
           </div>
-        </header>
-        <VerifyBanner />
-        <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-8 sm:py-8">
-          <Outlet />
-        </main>
-      </div>
+          {(orgId && projectId) || fallbackOrg ? (
+            <div className="mx-auto flex max-w-7xl items-stretch overflow-x-auto px-2 [scrollbar-width:none] sm:px-4">
+              {orgId && projectId
+                ? projectPages.map((p) => (
+                    <TabLink
+                      key={p.id}
+                      page={p}
+                      to={projectPath(orgId, projectId, p.path)}
+                      badge={p.id === 'jobs' ? attention : undefined}
+                    />
+                  ))
+                : orgPages.map((p) => <TabLink key={p.id} page={p} to={`/o/${fallbackOrg}${p.path}`} />)}
+            </div>
+          ) : null}
+        </nav>
+      </header>
+      <VerifyBanner />
+      <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <div className="mb-5">
+          <Breadcrumbs />
+        </div>
+        <Outlet />
+      </main>
       <CommandPalette open={jumping} onClose={() => setJumping(false)} />
     </div>
   );
