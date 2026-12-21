@@ -2,8 +2,10 @@
 
 Monitor, inspect, debug, retry and recover failed background jobs.
 
-> **Status: Phases 0–6 done** (accounts and teams, ingestion API and SDK, recovery engine, dashboard, and alerts,
-> analytics and error trends). Live at https://deadletter.onrender.com. See [PLAN.md](PLAN.md) for what is next.
+> **Status: launched. All phases (0–8) are done.** Live at https://deadletter.onrender.com
+> ([5-minute guide](https://deadletter.onrender.com/getting-started),
+> [status page](https://stats.uptimerobot.com/GJaXkJCZfy)). The SDK is on npm as
+> [`@deadletter/sdk`](https://www.npmjs.com/package/@deadletter/sdk). See [PLAN.md](PLAN.md) for the full history.
 
 ## Repository layout
 
