@@ -48,6 +48,27 @@ export const apiEnvSchema = z.object({
   SENTRY_BROWSER_DSN: z.url().optional(),
   /** Public status page (e.g. UptimeRobot), linked from the landing page. */
   STATUS_PAGE_URL: z.url().optional(),
+  /**
+   * "Sign in with Google" (OAuth client of type "Web application" in Google Cloud, see docs/deploy/google-sign-in.md).
+   * Both or neither; without them the Google buttons are hidden. The redirect URI is APP_ORIGIN/api/auth/google/callback.
+   */
+  GOOGLE_CLIENT_ID: z
+    .string()
+    .trim()
+    .regex(/^[\w-]+\.apps\.googleusercontent\.com$/, 'must look like 1234-abc.apps.googleusercontent.com')
+    .optional(),
+  GOOGLE_CLIENT_SECRET: z.string().trim().min(10).optional(),
+  /** Contact address shown in the privacy policy and terms (e.g. a support inbox). */
+  SUPPORT_EMAIL: z.email().optional(),
+  /**
+   * Google Search Console "HTML file" verification, to prove you own the site for the OAuth consent screen:
+   * the file name Google gives you, e.g. google1a2b3c4d5e6f7a8b.html. The app then serves that file.
+   */
+  GOOGLE_SITE_VERIFICATION: z
+    .string()
+    .trim()
+    .regex(/^google[0-9a-f]{8,32}\.html$/, 'must be the file name Google gives, like google1a2b3c4d.html')
+    .optional(),
   /** Turn off only in tests that exercise many requests; production must keep rate limits on. */
   RATE_LIMITS: z.enum(['on', 'off']).default('on'),
   /** Git commit of the running build, reported by /api/health. */
@@ -61,5 +82,8 @@ export function loadApiConfig(source: Record<string, string | undefined> = proce
   const config = parseEnv(apiEnvSchema, withBuildVersion(source));
   checkEngineEnv(config);
   checkEmailEnv(config);
+  if (Boolean(config.GOOGLE_CLIENT_ID) !== Boolean(config.GOOGLE_CLIENT_SECRET)) {
+    throw new Error('Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither');
+  }
   return config;
 }

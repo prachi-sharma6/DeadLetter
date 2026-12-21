@@ -292,6 +292,23 @@ test('visitors see the landing page and the getting-started guide', async ({ bro
   await expect(page).toHaveURL(/\/o\/.+\/p\//);
 });
 
+test('the privacy policy and terms are public and accessible', async ({ browser }) => {
+  const context = await browser.newContext(); // signed out
+  const visitor = await context.newPage();
+  await visitor.goto('/privacy');
+  await expect(visitor.getByRole('heading', { name: 'Privacy Policy', level: 1 })).toBeVisible();
+  await expect(visitor.getByText(/Limited Use requirements/)).toBeVisible();
+  await expectAccessible(visitor, 'privacy policy');
+  await visitor.getByRole('navigation', { name: 'Legal' }).getByRole('link', { name: 'Terms' }).click();
+  await expect(visitor.getByRole('heading', { name: 'Terms of Service', level: 1 })).toBeVisible();
+  await expectAccessible(visitor, 'terms');
+  // Without a Google client configured, the sign-in page offers no Google button.
+  await visitor.goto('/login');
+  await expect(visitor.getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
+  await expect(visitor.getByRole('link', { name: 'Continue with Google' })).toHaveCount(0);
+  await context.close();
+});
+
 test('unknown pages show a helpful 404', async () => {
   await page.goto('/o/00000000-0000-7000-8000-000000000000/p/00000000-0000-7000-8000-000000000000/nope');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();

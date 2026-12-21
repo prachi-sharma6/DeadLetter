@@ -697,6 +697,12 @@ export default function Landing() {
           <a className={navLink} href={`${SOURCE}/blob/main/SECURITY.md`} target="_blank" rel="noreferrer">
             Security
           </a>
+          <Link className={navLink} to="/privacy">
+            Privacy Policy
+          </Link>
+          <Link className={navLink} to="/terms">
+            Terms of Service
+          </Link>
         </div>
       </footer>
     </div>

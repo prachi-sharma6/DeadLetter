@@ -75,6 +75,7 @@ export const RULES = {
   signupIp: { name: 'signup-ip', limit: 5, windowMs: HOUR },
   loginIp: { name: 'login-ip', limit: 20, windowMs: 15 * MIN },
   loginEmail: { name: 'login-email', limit: 10, windowMs: 15 * MIN },
+  googleIp: { name: 'google-ip', limit: 30, windowMs: 15 * MIN },
   forgotIp: { name: 'forgot-ip', limit: 5, windowMs: HOUR },
   forgotEmail: { name: 'forgot-email', limit: 3, windowMs: HOUR },
   tokenIp: { name: 'token-ip', limit: 30, windowMs: HOUR },

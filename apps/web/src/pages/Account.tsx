@@ -22,9 +22,9 @@ export default function Account() {
         )}
         <Organizations />
         <Profile key={me.data.user.name} name={me.data.user.name} />
-        <Password />
+        <Password hasPassword={me.data.user.hasPassword} googleLinked={me.data.user.googleLinked} />
         <Sessions />
-        <DataAndDeletion />
+        <DataAndDeletion hasPassword={me.data.user.hasPassword} email={me.data.user.email} />
       </div>
     </>
   );
@@ -90,14 +90,20 @@ function Profile({ name: initial }: { name: string }) {
   );
 }
 
-function Password() {
+function Password({ hasPassword, googleLinked }: { hasPassword: boolean; googleLinked: boolean }) {
   const toast = useToast();
+  const qc = useQueryClient();
   const [f, setF] = useState({ currentPassword: '', newPassword: '' });
   const change = useMutation({
     mutationFn: () => api('/auth/change-password', { method: 'POST', body: f }),
     onSuccess: () => {
-      toast('Password changed. Other devices were signed out.');
+      toast(
+        hasPassword
+          ? 'Password changed. Other devices were signed out.'
+          : 'Password set. Other devices were signed out.',
+      );
       setF({ currentPassword: '', newPassword: '' });
+      void qc.invalidateQueries({ queryKey: ['me'] });
     },
   });
   const fields = change.error instanceof ApiError ? change.error.fields : {};
@@ -106,21 +112,30 @@ function Password() {
     change.mutate();
   };
   return (
-    <Section title="Password" description="Changing it signs out every other device.">
+    <Section
+      title="Password"
+      description={
+        hasPassword
+          ? `Changing it signs out every other device.${googleLinked ? ' You can also sign in with Google.' : ''}`
+          : 'You sign in with Google. Set a password if you also want to sign in with your email.'
+      }
+    >
       <form onSubmit={submit} className="flex max-w-md flex-col gap-3">
         <FormError message={change.error && !Object.keys(fields).length ? change.error.message : null} />
-        <Field label="Current password" error={fields.currentPassword}>
-          {(a) => (
-            <input
-              {...a}
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              value={f.currentPassword}
-              onChange={(e) => setF({ ...f, currentPassword: e.target.value })}
-            />
-          )}
-        </Field>
+        {hasPassword && (
+          <Field label="Current password" error={fields.currentPassword}>
+            {(a) => (
+              <input
+                {...a}
+                className="input"
+                type="password"
+                autoComplete="current-password"
+                value={f.currentPassword}
+                onChange={(e) => setF({ ...f, currentPassword: e.target.value })}
+              />
+            )}
+          </Field>
+        )}
         <Field label="New password" hint="At least 12 characters." error={fields.newPassword}>
           {(a) => (
             <input
@@ -135,7 +150,7 @@ function Password() {
         </Field>
         <div>
           <Button type="submit" variant="primary" loading={change.isPending}>
-            Change password
+            {hasPassword ? 'Change password' : 'Set password'}
           </Button>
         </div>
       </form>
@@ -198,7 +213,7 @@ function Sessions() {
   );
 }
 
-function DataAndDeletion() {
+function DataAndDeletion({ hasPassword, email }: { hasPassword: boolean; email: string }) {
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
   const qc = useQueryClient();
@@ -242,13 +257,13 @@ function DataAndDeletion() {
             Organizations where you are the only member are deleted with it. If you own an organization with other
             members, transfer ownership first.
           </p>
-          <Field label="Your password">
+          <Field label={hasPassword ? 'Your password' : `Type your email (${email}) to confirm`}>
             {(a) => (
               <input
                 {...a}
                 className="input"
-                type="password"
-                autoComplete="current-password"
+                type={hasPassword ? 'password' : 'email'}
+                autoComplete={hasPassword ? 'current-password' : 'off'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />

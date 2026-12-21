@@ -11,6 +11,7 @@ export * from './email/templates';
 export * from './identity/crypto';
 export * from './identity/sessions';
 export * from './identity/users';
+export * from './identity/google';
 export * from './identity/orgs';
 export * from './identity/invites';
 export * from './identity/projects';

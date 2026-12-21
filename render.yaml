@@ -35,3 +35,9 @@ services:
         sync: false
       - key: EMAIL_FROM # e.g. DeadLetter <you@gmail.com>, a sender verified in Brevo
         sync: false
+      - key: GOOGLE_CLIENT_ID # Sign in with Google: OAuth "Web application" client (docs/deploy/google-sign-in.md)
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET # its secret; set both or neither
+        sync: false
+      - key: SUPPORT_EMAIL # contact shown in the privacy policy and terms
+        sync: false

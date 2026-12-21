@@ -117,6 +117,11 @@ Without a custom domain, Brevo sends on your behalf from a `brevosend.com` addre
 The getting-started guide installs `@deadletter/sdk` from npm. Follow [`../sdk-release.md`](../sdk-release.md) once
 (npm account, organization, token in GitHub secrets), then push the tag `sdk-v<version>`.
 
+## 8b. Sign in with Google (optional)
+
+Follow [google-sign-in.md](google-sign-in.md): create an OAuth client in Google Cloud, then set `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET` and (optionally) `SUPPORT_EMAIL` on the service.
+
 ## 9. Verify
 
 - `https://<your-app>.onrender.com/api/health` → `"status":"ok"`, `database.ok` and `redis.ok` true, `"workers": 1`.

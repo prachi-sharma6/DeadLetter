@@ -2,6 +2,13 @@ import {
   changePassword,
   deleteAccount,
   exportAccount,
+  finishGoogleSignIn,
+  GoogleSignInError,
+  safeNextPath,
+  signInWithGoogle,
+  startGoogleSignIn,
+  type GoogleClient,
+  type GoogleFlowState,
   listActiveSessions,
   listMyOrgs,
   login,
@@ -30,7 +37,28 @@ import {
 import { requestMeta, requireAuth } from '../http/context';
 import { RULES } from '../http/rate-limit';
 import { ok, parse, route } from '../http/registry';
-import { clearSessionCookie, setSessionCookie } from '../http/session-cookie';
+import type { ApiConfig } from '../config';
+import {
+  clearGoogleFlowCookie,
+  clearSessionCookie,
+  readGoogleFlowCookie,
+  setGoogleFlowCookie,
+  setSessionCookie,
+} from '../http/session-cookie';
+
+const googleClient = (config: ApiConfig): GoogleClient | null =>
+  config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET
+    ? {
+        clientId: config.GOOGLE_CLIENT_ID,
+        clientSecret: config.GOOGLE_CLIENT_SECRET,
+        redirectUri: `${config.APP_ORIGIN}/api/auth/google/callback`,
+      }
+    : null;
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+/** Back to the sign-in page with a reason it can explain (and the page the user wanted, if any). */
+const failUrl = (reason: string, next = '/') =>
+  `/login?google=${encodeURIComponent(reason)}${next !== '/' ? `&next=${encodeURIComponent(next)}` : ''}`;
 
 /** Email from the body (lower-cased) for per-account rate limits; null when absent so only the IP limit applies. */
 const bodyEmail = (body: unknown) => {
@@ -74,6 +102,51 @@ export const authRoutes = [
       const r = await login(deps.identity, input, requestMeta(req));
       setSessionCookie(res, deps.config, r.sessionToken);
       return { user: publicUser(r.user) };
+    },
+  }),
+  route({
+    method: 'get',
+    path: '/auth/google/start',
+    scope: 'public',
+    summary: 'Start "Sign in with Google" (redirects to Google)',
+    limits: [(req) => [RULES.googleIp, req.ip ?? '']],
+    handler: (req, res, deps) => {
+      const client = googleClient(deps.config);
+      if (!client) return res.redirect(302, failUrl('unavailable'));
+      const { url, flow } = startGoogleSignIn(client, req.query.next);
+      setGoogleFlowCookie(res, deps.config, flow);
+      return res.redirect(302, url);
+    },
+  }),
+  route({
+    method: 'get',
+    path: '/auth/google/callback',
+    scope: 'public',
+    summary: 'Google sends the browser back here; signs in and redirects into the app',
+    limits: [(req) => [RULES.googleIp, req.ip ?? '']],
+    handler: async (req, res, deps) => {
+      const client = googleClient(deps.config);
+      const saved = readGoogleFlowCookie(req, deps.config);
+      clearGoogleFlowCookie(res, deps.config);
+      const next = safeNextPath(saved?.next);
+      if (!client) return res.redirect(302, failUrl('unavailable'));
+      if (!saved) return res.redirect(302, failUrl('state_mismatch'));
+      const flow: GoogleFlowState = {
+        state: str(saved.state),
+        nonce: str(saved.nonce),
+        verifier: str(saved.verifier),
+        next,
+      };
+      try {
+        const profile = await finishGoogleSignIn(client, flow, req.query);
+        const r = await signInWithGoogle(deps.identity, profile, requestMeta(req));
+        setSessionCookie(res, deps.config, r.sessionToken);
+        return res.redirect(302, next);
+      } catch (err) {
+        if (!(err instanceof GoogleSignInError)) throw err;
+        req.log.warn({ reason: err.reason }, 'google sign-in failed');
+        return res.redirect(302, failUrl(err.reason, next));
+      }
     },
   }),
   route({
@@ -220,7 +293,7 @@ export const authRoutes = [
     method: 'delete',
     path: '/auth/me',
     scope: 'user',
-    summary: 'Delete the account (password required)',
+    summary: 'Delete the account (password required; accounts without one type their email)',
     limits: [(req) => (req.auth ? [RULES.sensitiveUser, req.auth.user.id] : null)],
     handler: async (req, res, deps) => {
       const { actor } = requireAuth(req);

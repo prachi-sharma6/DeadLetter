@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { AuthLayout } from '../../components/AuthLayout';
+import { GoogleSignIn, LegalNote, googleErrorMessage } from '../../components/GoogleButton';
 import { Button, Field, FormError } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 
@@ -40,7 +41,11 @@ export default function Login() {
         </>
       }
     >
-      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <div className="flex flex-col gap-4">
+        <FormError message={googleErrorMessage(params.get('google'))} />
+        <GoogleSignIn next={next} />
+      </div>
+      <form onSubmit={submit} className="mt-4 flex flex-col gap-4" noValidate>
         <FormError message={login.error && !Object.keys(fields).length ? login.error.message : null} />
         <Field label="Email" error={fields.email}>
           {(a) => (
@@ -74,6 +79,7 @@ export default function Login() {
         <Link className="link text-center text-sm" to="/forgot-password">
           Forgot your password?
         </Link>
+        <LegalNote />
       </form>
     </AuthLayout>
   );

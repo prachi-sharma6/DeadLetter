@@ -45,7 +45,8 @@ export const tokenSchema = z.object({ token: z.string().min(20).max(200) });
 export const forgotPasswordSchema = z.object({ email: emailSchema });
 export const resetPasswordSchema = z.object({ token: z.string().min(20).max(200), password: passwordSchema });
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Current password is required').max(128),
+  /** Empty only for accounts without a password yet (created with Google); the service checks which. */
+  currentPassword: z.string().max(128).default(''),
   newPassword: passwordSchema,
 });
 export const updateProfileSchema = z.object({ name: nameSchema });

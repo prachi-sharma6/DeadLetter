@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { AuthLayout } from '../../components/AuthLayout';
+import { GoogleSignIn, LegalNote } from '../../components/GoogleButton';
 import { Button, Field, FormError } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { safeNext } from './Login';
@@ -39,7 +40,8 @@ export default function Signup() {
         </>
       }
     >
-      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <GoogleSignIn next={next} />
+      <form onSubmit={submit} className="mt-4 flex flex-col gap-4" noValidate>
         <FormError message={signup.error && !Object.keys(fields).length ? signup.error.message : null} />
         <Field label="Name" error={fields.name}>
           {(a) => (
@@ -76,6 +78,7 @@ export default function Signup() {
         <Button type="submit" variant="primary" loading={signup.isPending}>
           Create account
         </Button>
+        <LegalNote />
       </form>
     </AuthLayout>
   );

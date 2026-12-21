@@ -152,7 +152,10 @@ model User {
   /// stored lower-cased; uniqueness is case-insensitive by construction
   email           String    @unique
   name            String
-  passwordHash    String
+  /// null for accounts that only sign in with Google (they can set a password later with "Forgot password")
+  passwordHash    String?
+  /// Google account id (the OpenID Connect `sub` claim) once the user has signed in with Google
+  googleSub       String?   @unique
   emailVerifiedAt DateTime? @db.Timestamptz(3)
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)

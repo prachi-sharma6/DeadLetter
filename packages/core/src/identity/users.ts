@@ -25,6 +25,9 @@ export const publicUser = (u: User) => ({
   email: u.email,
   name: u.name,
   emailVerified: u.emailVerifiedAt !== null,
+  /** False for accounts created with Google that never set a password. */
+  hasPassword: u.passwordHash !== null,
+  googleLinked: u.googleSub !== null,
   createdAt: u.createdAt,
 });
 export type PublicUser = ReturnType<typeof publicUser>;
@@ -121,7 +124,8 @@ export async function login(
   meta: SessionMeta & { requestId?: string } = {},
 ) {
   const user = await deps.db.user.findUnique({ where: { email: input.email } });
-  const ok = user
+  // Google-only accounts have no password: same work and the same answer as an unknown email.
+  const ok = user?.passwordHash
     ? await verifyPassword(user.passwordHash, input.password)
     : (await burnPasswordCheck(input.password), false);
   if (!user || !ok) {
@@ -205,7 +209,8 @@ export async function changePassword(
   input: { currentPassword: string; newPassword: string; currentSessionId: string },
 ) {
   const user = await deps.db.user.findUniqueOrThrow({ where: { id: actor.userId } });
-  if (!(await verifyPassword(user.passwordHash, input.currentPassword))) {
+  // An account created with Google has no password yet: the signed-in session is enough to set the first one.
+  if (user.passwordHash !== null && !(await verifyPassword(user.passwordHash, input.currentPassword))) {
     throw new BadRequestError('WRONG_PASSWORD', 'Your current password is incorrect', {
       fields: { currentPassword: 'Incorrect password' },
     });
@@ -236,7 +241,14 @@ export async function updateProfile(deps: IdentityDeps, actor: Actor, input: { n
  */
 export async function deleteAccount(deps: IdentityDeps, actor: Actor, password: string) {
   const user = await deps.db.user.findUniqueOrThrow({ where: { id: actor.userId } });
-  if (!(await verifyPassword(user.passwordHash, password))) {
+  if (user.passwordHash === null) {
+    // No password to confirm with (Google-only account): the user types their email address instead.
+    if (password.trim().toLowerCase() !== user.email) {
+      throw new BadRequestError('WRONG_CONFIRMATION', 'Type your email address to confirm', {
+        fields: { password: 'Type your email address to confirm' },
+      });
+    }
+  } else if (!(await verifyPassword(user.passwordHash, password))) {
     throw new BadRequestError('WRONG_PASSWORD', 'Incorrect password', { fields: { password: 'Incorrect password' } });
   }
   await deps.db.$transaction(async (tx) => {

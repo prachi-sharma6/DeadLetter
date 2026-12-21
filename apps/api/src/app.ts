@@ -166,10 +166,20 @@ export function createApp(deps: AppDeps) {
     res.json({
       sentryDsn: browserDsn ? browserDsnText : null,
       statusPageUrl: config.STATUS_PAGE_URL ?? null,
+      googleSignIn: Boolean(config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET),
+      supportEmail: config.SUPPORT_EMAIL ?? null,
       environment: config.NODE_ENV,
       release: config.GIT_SHA,
     });
   });
+
+  // Google Search Console ownership check (file method), only when configured.
+  if (config.GOOGLE_SITE_VERIFICATION) {
+    const file = config.GOOGLE_SITE_VERIFICATION;
+    app.get(`/${file}`, (_req, res) => {
+      res.type('text/html').send(`google-site-verification: ${file}`);
+    });
+  }
 
   // Liveness: the process is up. Never touches dependencies, so a flaky Redis can't trigger restart loops.
   app.get('/api/health/live', (_req, res) => {

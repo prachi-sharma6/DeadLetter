@@ -4,6 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 export interface ClientConfig {
   sentryDsn: string | null;
   statusPageUrl: string | null;
+  /** True when the server has a Google OAuth client, so "Continue with Google" can be offered. */
+  googleSignIn?: boolean;
+  /** Contact address for the privacy policy and terms, if the operator set one. */
+  supportEmail?: string | null;
   environment?: string;
   release?: string;
 }
