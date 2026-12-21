@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Activity } from 'lucide-react';
+import { Logo } from '../components/Logo';
 import { CodeBlock } from '../components/ui';
 import { useMe } from '../lib/session';
 
@@ -26,8 +26,8 @@ export default function GettingStarted() {
   return (
     <div className="min-h-full">
       <header className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-4">
-        <Link to="/" className="flex items-center gap-2 text-lg font-semibold">
-          <Activity aria-hidden className="h-6 w-6 text-brand" /> DeadLetter
+        <Link to="/" className="text-lg">
+          <Logo />
         </Link>
         <Link className="link text-sm" to={me.data ? '/' : '/signup'}>
           {me.data ? 'Open the dashboard' : 'Sign up free'}
