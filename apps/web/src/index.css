@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/jetbrains-mono';
 
 /* Dark mode follows a class on <html> (set from the user's choice or the system preference, see lib/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -8,36 +10,43 @@
  * at least 4.5:1 in both themes (WCAG AA); `muted` text stays above 4.5:1 on `bg` and `panel`.
  */
 :root {
-  --bg: #f7f8fa;
+  /* Sage: warm off-white, forest green accent, soft dark slate text (never pure black). */
+  --bg: #f7f7f2;
   --panel: #ffffff;
-  --panel-2: #f1f3f6;
-  --line: #dfe3ea;
-  --fg: #111827;
-  --muted: #555e6e;
-  --brand: #4f46e5;
+  --panel-2: #eff1ea;
+  --line: #e1e5dc;
+  --fg: #1e2b28;
+  --muted: #56645f;
+  --brand: #2f6b57;
+  --brand-hover: #255847;
+  --brand-soft: #e6f0eb;
   --brand-fg: #ffffff;
-  --ok: #047857;
-  --warn: #854d0e;
-  --bad: #b91c1c;
-  --info: #1d4ed8;
-  --focus: #4f46e5;
+  --ok: #2c6e4f;
+  --warn: #85580f;
+  --bad: #9c3c27;
+  --info: #2b5c8a;
+  --focus: #2f6b57;
+  --shadow: 0 1px 2px rgb(30 43 40 / 0.05), 0 12px 32px -18px rgb(30 43 40 / 0.18);
   color-scheme: light;
 }
 
 :root.dark {
-  --bg: #0b0d12;
-  --panel: #12151c;
-  --panel-2: #1a1e28;
-  --line: #2a3040;
-  --fg: #e8ecf4;
-  --muted: #a0a8b8;
-  --brand: #8b93ff;
-  --brand-fg: #0b0d12;
-  --ok: #34d399;
-  --warn: #fbbf24;
-  --bad: #f87171;
-  --info: #60a5fa;
-  --focus: #a5b4fc;
+  --bg: #141a18;
+  --panel: #1a2220;
+  --panel-2: #222c29;
+  --line: #2e3a36;
+  --fg: #e6ece8;
+  --muted: #a3b0aa;
+  --brand: #7fc3a6;
+  --brand-hover: #95d0b6;
+  --brand-soft: #1f3a31;
+  --brand-fg: #141a18;
+  --ok: #74c99e;
+  --warn: #e2b45c;
+  --bad: #f08e76;
+  --info: #8db8e0;
+  --focus: #95d0b6;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   color-scheme: dark;
 }
 
@@ -50,12 +59,15 @@
   --color-muted: var(--muted);
   --color-brand: var(--brand);
   --color-brand-fg: var(--brand-fg);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-info: var(--info);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --shadow-soft: var(--shadow);
 }
 
 html,
@@ -63,11 +75,58 @@ body,
 #root {
   height: 100%;
 }
+html {
+  scroll-behavior: smooth;
+}
+/* Section links land below the sticky landing header. */
+section[id] {
+  scroll-margin-top: 72px;
+}
 body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+/* Gentle entrance and live-row motion, used sparingly; switched off below for reduced motion. */
+@keyframes dl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dl-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dl-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.dl-rise {
+  animation: dl-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.dl-rise-2 {
+  animation: dl-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both;
+}
+.dl-enter {
+  animation: dl-enter 0.45s ease both;
+}
+.dl-pulse {
+  animation: dl-pulse 2s ease-in-out infinite;
 }
 
 /* Visible keyboard focus everywhere; never removed, only restyled. */
@@ -85,10 +144,10 @@ body {
 
 @layer components {
   .card {
-    @apply rounded-lg border border-line bg-panel;
+    @apply rounded-xl border border-line bg-panel;
   }
   .input {
-    @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm text-fg placeholder:text-muted disabled:opacity-60;
+    @apply w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm text-fg transition-colors placeholder:text-muted hover:border-muted/50 focus:border-brand disabled:opacity-60;
   }
   .label {
     @apply mb-1 block text-sm font-medium;
@@ -97,9 +156,9 @@ body {
     @apply text-brand underline decoration-brand/50 underline-offset-2 hover:decoration-brand;
   }
   .th {
-    @apply px-3 py-2 text-left text-xs font-medium tracking-wide text-muted uppercase;
+    @apply px-3 py-2.5 text-left text-xs font-semibold text-muted;
   }
   .td {
-    @apply border-t border-line px-3 py-2 text-sm;
+    @apply border-t border-line px-3 py-2.5 text-sm;
   }
 }

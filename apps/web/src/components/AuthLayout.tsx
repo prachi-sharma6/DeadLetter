@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Activity } from 'lucide-react';
+import { Link } from 'react-router';
+import { Logo } from './Logo';
 
 export function AuthLayout({
   title,
@@ -15,11 +16,11 @@ export function AuthLayout({
   return (
     <main className="flex min-h-full items-center justify-center p-4">
       <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center justify-center gap-2 text-lg font-semibold">
-          <Activity aria-hidden className="h-6 w-6 text-brand" /> DeadLetter
-        </div>
-        <div className="card p-6">
-          <h1 className="text-lg font-semibold">{title}</h1>
+        <Link to="/" className="mb-8 flex justify-center text-lg">
+          <Logo />
+        </Link>
+        <div className="card p-7 shadow-soft">
+          <h1 className="text-xl font-bold tracking-tight">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
           <div className="mt-5">{children}</div>
         </div>

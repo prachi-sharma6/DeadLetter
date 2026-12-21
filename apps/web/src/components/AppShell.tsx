@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import {
-  Activity,
   AlertTriangle,
   BarChart3,
   BellRing,
@@ -30,6 +29,7 @@ import { api, errorMessage } from '../lib/api';
 import { useLiveUpdates, type LiveState } from '../lib/live';
 import { can, lastProject, projectPath, rememberProject, useMe, useOrgProjects, useScope } from '../lib/session';
 import { setTheme, useTheme, type ThemeChoice } from '../lib/theme';
+import { Logo } from './Logo';
 import { NotificationBell } from './Notifications';
 import { Button, Loading, useToast } from './ui';
 
@@ -50,8 +50,8 @@ function NavItem({ to, icon, children, end }: { to: string; icon: ReactNode; chi
       to={to}
       end={end}
       className={({ isActive }) =>
-        `flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm ${
-          isActive ? 'bg-brand/10 font-medium text-brand' : 'text-fg hover:bg-panel-2'
+        `flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors ${
+          isActive ? 'bg-brand-soft font-semibold text-brand' : 'text-muted hover:bg-panel-2 hover:text-fg'
         }`
       }
     >
@@ -85,7 +85,7 @@ function ThemeSwitch() {
     ['system', <Monitor key="s" className="h-4 w-4" />, 'Follow system theme'],
   ];
   return (
-    <div role="group" aria-label="Theme" className="flex rounded-md border border-line">
+    <div role="group" aria-label="Theme" className="flex overflow-hidden rounded-lg border border-line">
       {options.map(([value, icon, label]) => (
         <button
           key={value}
@@ -200,7 +200,7 @@ export function AppShell() {
       <Switchers />
       {orgId && projectId && (
         <div className="flex flex-col gap-0.5">
-          <p className="px-2.5 pb-1 text-xs font-medium tracking-wide text-muted uppercase">Project</p>
+          <p className="px-2.5 pb-1 text-xs font-semibold text-muted">Project</p>
           <NavItem to={p()} end icon={<LayoutDashboard />}>
             Overview
           </NavItem>
@@ -238,7 +238,7 @@ export function AppShell() {
       )}
       {fallbackOrg && (
         <div className="flex flex-col gap-0.5">
-          <p className="px-2.5 pb-1 text-xs font-medium tracking-wide text-muted uppercase">Organization</p>
+          <p className="px-2.5 pb-1 text-xs font-semibold text-muted">Organization</p>
           <NavItem to={`/o/${fallbackOrg}/projects`} icon={<Building2 />}>
             Projects
           </NavItem>
@@ -262,7 +262,7 @@ export function AppShell() {
         <button
           type="button"
           onClick={() => logout.mutate()}
-          className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm text-fg hover:bg-panel-2"
+          className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-muted transition-colors hover:bg-panel-2 hover:text-fg"
         >
           <LogOut aria-hidden className="h-4 w-4" />
           Sign out
@@ -280,8 +280,8 @@ export function AppShell() {
         Skip to content
       </a>
       <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-panel lg:flex">
-        <Link to="/" className="flex items-center gap-2 px-4 py-4 font-semibold">
-          <Activity aria-hidden className="h-5 w-5 text-brand" /> DeadLetter
+        <Link to="/" className="flex items-center px-4 py-4">
+          <Logo size={24} />
         </Link>
         {nav}
       </aside>
@@ -290,12 +290,12 @@ export function AppShell() {
           <button
             type="button"
             aria-label="Close menu"
-            className="absolute inset-0 bg-black/40"
+            className="absolute inset-0 bg-fg/30"
             onClick={() => setOpen(false)}
           />
           <aside className="relative flex h-full w-72 max-w-[85%] flex-col bg-panel">
             <div className="flex items-center justify-between px-4 py-3">
-              <span className="font-semibold">DeadLetter</span>
+              <Logo size={22} />
               <Button variant="ghost" size="sm" aria-label="Close menu" onClick={() => setOpen(false)}>
                 <X aria-hidden className="h-4 w-4" />
               </Button>
@@ -305,7 +305,7 @@ export function AppShell() {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2">
+        <header className="flex items-center justify-between gap-3 border-b border-line bg-bg/80 px-4 py-2.5 backdrop-blur">
           <Button variant="ghost" size="sm" className="lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}>
             <Menu aria-hidden className="h-5 w-5" />
           </Button>

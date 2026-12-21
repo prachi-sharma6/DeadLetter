@@ -7,9 +7,9 @@ const media = () => window.matchMedia('(prefers-color-scheme: dark)');
 function read(): ThemeChoice {
   try {
     const v = localStorage.getItem(KEY);
-    return v === 'light' || v === 'dark' ? v : 'system';
+    return v === 'dark' || v === 'system' ? v : 'light';
   } catch {
-    return 'system'; // storage blocked (private mode): follow the system
+    return 'light'; // storage blocked (private mode): the default light theme
   }
 }
 
@@ -30,7 +30,7 @@ export function initTheme() {
 
 export function setTheme(choice: ThemeChoice) {
   try {
-    if (choice === 'system') localStorage.removeItem(KEY);
+    if (choice === 'light') localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, choice);
   } catch {
     // not persisted; still applied for this visit
@@ -46,6 +46,6 @@ export function useTheme(): ThemeChoice {
       return () => subscribers.delete(cb);
     },
     read,
-    () => 'system',
+    () => 'light',
   );
 }

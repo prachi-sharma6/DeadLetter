@@ -278,7 +278,7 @@ test('visitors see the landing page and the getting-started guide', async ({ bro
   const context = await browser.newContext(); // signed out
   const visitor = await context.newPage();
   await visitor.goto('/');
-  await expect(visitor.getByRole('heading', { name: /See every failed background job/ })).toBeVisible();
+  await expect(visitor.getByRole('heading', { name: /Failed background jobs, handled calmly/ })).toBeVisible();
   await expectAccessible(visitor, 'landing');
   await visitor.getByRole('link', { name: 'Read the 5-minute guide' }).click();
   await expect(visitor.getByRole('heading', { name: 'Getting started' })).toBeVisible();

@@ -19,8 +19,8 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-brand text-brand-fg hover:opacity-90 border border-transparent',
-  secondary: 'bg-panel text-fg border border-line hover:bg-panel-2',
+  primary: 'bg-brand text-brand-fg hover:bg-brand-hover border border-transparent shadow-sm',
+  secondary: 'bg-panel text-fg border border-line hover:border-muted/50 hover:bg-panel-2',
   danger: 'bg-bad text-white hover:opacity-90 border border-transparent',
   ghost: 'text-fg hover:bg-panel-2 border border-transparent',
 };
@@ -41,8 +41,8 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm',
+        'inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-4 py-2 text-sm',
         VARIANT[variant],
         className,
       )}
@@ -139,7 +139,7 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold">{title}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
