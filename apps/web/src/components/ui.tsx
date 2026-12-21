@@ -9,8 +9,10 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react';
-import { Check, Copy, Loader2, X } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router';
+import { ArrowRight, Check, Copy, HelpCircle, Inbox, Loader2, X } from 'lucide-react';
 import { STATUS_LABEL, STATUS_TONE } from '../lib/format';
+import { pageById, pageForPath, pageHref, type PageInfo } from '../lib/pages';
 import type { JobStatus } from '../lib/types';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -127,22 +129,104 @@ export function Badge({
   );
 }
 
+/**
+ * Top of every page: icon, group, title, what the page is for, and an optional "How this page works" panel with
+ * links to the pages people usually visit next. Icon, group and help come from the page list (lib/pages).
+ */
 export function PageHeader({
   title,
   description,
   actions,
+  eyebrow,
 }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
+  /** Small line above the title; defaults to the page's group. */
+  eyebrow?: ReactNode;
 }) {
+  const location = useLocation();
+  const { orgId, projectId } = useParams();
+  const match = pageForPath(location.pathname);
+  const info = match?.page;
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpId = useId();
+  const next = (info?.next ?? [])
+    .map((id) => pageById(id))
+    .map((p) => (p ? { page: p, href: pageHref(p, orgId, projectId) } : null))
+    .filter((x): x is { page: PageInfo; href: string } => Boolean(x?.href));
+  const showHelp = Boolean(info && !match?.detail && info.help.length);
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+    <div className="mb-7">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3.5">
+          {info && !match?.detail && (
+            <span
+              aria-hidden
+              className="mt-0.5 hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand sm:flex [&>svg]:h-5 [&>svg]:w-5"
+            >
+              {info.icon}
+            </span>
+          )}
+          <div className="min-w-0">
+            {(eyebrow ?? (info && !match?.detail)) && (
+              <p className="text-xs font-semibold tracking-wide text-brand uppercase">
+                {eyebrow ?? (info!.id === 'overview' ? 'Project overview' : info!.group)}
+              </p>
+            )}
+            <h1 className="text-2xl font-bold tracking-tight break-words sm:text-[1.7rem]">{title}</h1>
+            {(description ?? (match?.detail ? null : info?.summary)) && (
+              <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">{description ?? info?.summary}</p>
+            )}
+            {showHelp && (
+              <button
+                type="button"
+                aria-expanded={helpOpen}
+                aria-controls={helpId}
+                onClick={() => setHelpOpen((v) => !v)}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-brand hover:underline"
+              >
+                <HelpCircle aria-hidden className="h-3.5 w-3.5" />
+                {helpOpen ? 'Hide help' : 'How this page works'}
+              </button>
+            )}
+          </div>
+        </div>
+        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {showHelp && helpOpen && (
+        <div
+          id={helpId}
+          className="dl-enter mt-4 grid gap-4 rounded-xl border border-brand/25 bg-brand-soft/60 p-4 sm:grid-cols-[1fr_auto]"
+        >
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {info!.help.map((line) => (
+              <li key={line} className="flex gap-2">
+                <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+          {next.length > 0 && (
+            <div className="flex flex-col gap-1.5 sm:min-w-48">
+              <p className="text-xs font-semibold text-muted">Often next</p>
+              {next.map(({ page, href }) => (
+                <Link
+                  key={page.id}
+                  to={href}
+                  className="inline-flex items-center gap-2 text-sm font-medium text-brand hover:underline"
+                >
+                  <span aria-hidden className="[&>svg]:h-3.5 [&>svg]:w-3.5">
+                    {page.icon}
+                  </span>
+                  {page.label}
+                  <ArrowRight aria-hidden className="h-3.5 w-3.5" />
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -195,14 +279,22 @@ export function EmptyState({
   title,
   description,
   action,
+  icon,
 }: {
   title: string;
   description?: ReactNode;
   action?: ReactNode;
+  icon?: ReactNode;
 }) {
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-      <p className="font-medium">{title}</p>
+      <span
+        aria-hidden
+        className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-panel-2 text-muted [&>svg]:h-5 [&>svg]:w-5"
+      >
+        {icon ?? <Inbox />}
+      </span>
+      <p className="font-semibold">{title}</p>
       {description && <p className="max-w-md text-sm text-muted">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>

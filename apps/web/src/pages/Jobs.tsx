@@ -259,7 +259,7 @@ export default function Jobs() {
                       {j.mode === 'MANAGED' && <Badge tone="info">Managed</Badge>}
                     </div>
                   </td>
-                  <td className="td hidden md:table-cell">{j.queue}</td>
+                  <td className="td hidden whitespace-nowrap md:table-cell">{j.queue}</td>
                   <td className="td hidden sm:table-cell">
                     {j.attemptCount}/{j.maxAttempts}
                   </td>

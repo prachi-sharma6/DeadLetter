@@ -68,14 +68,17 @@ export default function Errors() {
                 <div>
                   <Trend projectId={projectId} groupId={g.id} />
                   <p className="text-xs text-muted">
-                    {number(g.last24h)} in 24h (before: {number(g.prev24h)})
+                    {number(g.last24h)} in the last 24 h · {number(g.prev24h)} the day before
                   </p>
                 </div>
                 <div>
                   <p>
-                    <span className="font-semibold">{number(g.occurrences)}</span> failures
+                    <span className="font-semibold">{number(g.occurrences)}</span>{' '}
+                    {g.occurrences === 1 ? 'failure' : 'failures'}
                   </p>
-                  <p className="text-xs text-muted">{number(g.jobs)} jobs</p>
+                  <p className="text-xs text-muted">
+                    in {number(g.jobs)} {g.jobs === 1 ? 'job' : 'jobs'}
+                  </p>
                 </div>
               </div>
             </div>

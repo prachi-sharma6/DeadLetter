@@ -144,7 +144,7 @@ body {
 
 @layer components {
   .card {
-    @apply rounded-xl border border-line bg-panel;
+    @apply rounded-xl border border-line bg-panel shadow-soft;
   }
   .input {
     @apply w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm text-fg transition-colors placeholder:text-muted hover:border-muted/50 focus:border-brand disabled:opacity-60;
