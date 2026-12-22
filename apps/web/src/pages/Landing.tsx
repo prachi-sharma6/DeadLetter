@@ -20,6 +20,7 @@ import {
 import { PLAN_LIMITS } from '@deadletter/shared/plans';
 import { Logo } from '../components/Logo';
 import { useClientConfig } from '../lib/client-config';
+import { ProductTour } from './tour/ProductTour';
 
 const SOURCE = 'https://github.com/prachi-sharma6/DeadLetter';
 const FREE = PLAN_LIMITS.FREE;
@@ -218,6 +219,22 @@ function HowItWorks() {
           </ol>
         </div>
       </div>
+    </section>
+  );
+}
+
+// ───────────────────────────── product tour: the real screens, step by step ─────────────────────────────
+
+function Tour() {
+  return (
+    <section id="tour" className="mx-auto flex max-w-6xl scroll-mt-16 flex-col gap-6 px-6 pt-10 pb-16">
+      <div className="flex flex-col gap-2">
+        <h2 className="text-3xl font-semibold sm:text-4xl">Take the tour</h2>
+        <p className="text-lg text-muted">
+          Real DeadLetter screens, from sign-up to a fixed job in seven steps. Pause any time or go at your own pace.
+        </p>
+      </div>
+      <ProductTour />
     </section>
   );
 }
@@ -612,13 +629,16 @@ export default function Landing() {
   return (
     <div className="min-h-full">
       <header className="sticky top-0 z-10 border-b border-line bg-panel/95">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-8 sm:px-6">
           <Link to="/" className="text-lg">
             <Logo />
           </Link>
           <nav aria-label="Sections" className="hidden flex-1 gap-6 text-sm font-medium md:flex">
             <a className={navLink} href="#how-it-works">
               How it works
+            </a>
+            <a className={navLink} href="#tour">
+              Tour
             </a>
             <a className={navLink} href="#features">
               Features
@@ -631,10 +651,10 @@ export default function Landing() {
             </a>
           </nav>
           <nav aria-label="Account" className="ml-auto flex items-center gap-2 md:ml-0">
-            <Link className={`${btn} text-muted hover:bg-panel-2 hover:text-fg`} to="/login">
+            <Link className={`${btn} text-muted hover:bg-panel-2 hover:text-fg max-sm:px-2.5`} to="/login">
               Sign in
             </Link>
-            <Link className={primary} to="/signup">
+            <Link className={`${primary} max-sm:px-3`} to="/signup">
               Create account
             </Link>
           </nav>
@@ -655,8 +675,8 @@ export default function Landing() {
               <Link className={`${primary} px-5 py-2.5`} to="/signup">
                 Create free account <ArrowRight aria-hidden className="h-4 w-4" />
               </Link>
-              <a className={`${secondary} px-5 py-2.5`} href="#how-it-works">
-                See how it works
+              <a className={`${secondary} px-5 py-2.5`} href="#tour">
+                <Play aria-hidden className="h-4 w-4" /> Take the tour
               </a>
             </div>
             <ul className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted">
@@ -672,6 +692,7 @@ export default function Landing() {
         </section>
 
         <HowItWorks />
+        <Tour />
         <Features />
         <Setup />
         <FreePlan />

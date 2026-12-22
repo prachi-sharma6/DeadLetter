@@ -62,6 +62,7 @@ export default tseslint.config(
     files: [
       'packages/db/scripts/**',
       'packages/sdk/scripts/**',
+      'apps/web/scripts/**',
       'packages/core/bench/**',
       'apps/api/bench/**',
       'examples/**',

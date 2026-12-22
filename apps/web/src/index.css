@@ -279,3 +279,62 @@ h2 {
     @apply border-t border-line px-3 py-2.5 text-sm;
   }
 }
+
+/*
+ * Landing page product tour (pages/tour/ProductTour.tsx): the pointer glides to each button, a ring marks the
+ * button, and a ripple shows the click. Without motion the pointer simply jumps.
+ */
+.dl-tour-pointer {
+  transform: translate(-4px, -3px);
+  z-index: 2;
+}
+.dl-tour-ring {
+  box-shadow:
+    0 0 0 3px var(--brand),
+    0 0 0 8px color-mix(in srgb, var(--brand) 25%, transparent);
+}
+.dl-tour-click {
+  position: absolute;
+  left: 4px;
+  top: 3px;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  border-radius: 9999px;
+  border: 3px solid var(--brand);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dl-tour-pointer {
+    transition:
+      left 1.1s cubic-bezier(0.45, 0, 0.2, 1),
+      top 1.1s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .dl-tour-ring {
+    animation: dl-fade-in 0.3s ease-out both;
+  }
+  .dl-tour-ring-late {
+    animation-delay: 0.9s;
+  }
+  .dl-tour-click {
+    animation: dl-click 0.55s ease-out both;
+  }
+  .dl-tour-text {
+    animation: dl-pop 0.4s ease-out both;
+  }
+}
+@keyframes dl-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dl-click {
+  from {
+    opacity: 0.9;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}

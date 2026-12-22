@@ -283,6 +283,23 @@ test('visitors see the landing page and the getting-started guide', async ({ bro
   await visitor.goto('/');
   await expect(visitor.getByRole('heading', { name: /Know why every background job failed/ })).toBeVisible();
   await expectAccessible(visitor, 'landing');
+
+  // The product tour: real screens, step by step, with controls to pause and move around.
+  await visitor.getByRole('link', { name: 'Take the tour' }).click();
+  const tour = visitor.locator('#tour');
+  await expect(tour.getByRole('heading', { name: 'Take the tour' })).toBeVisible();
+  await expect(tour.getByRole('img', { name: /Create your free account/ })).toBeVisible();
+  // Tests run with reduced motion, so the tour waits for the visitor instead of playing by itself.
+  await tour.getByRole('button', { name: 'Play' }).click();
+  await tour.getByRole('button', { name: 'Pause' }).click();
+  await tour.getByRole('button', { name: /Step 7: Retry/ }).click();
+  await expect(tour.getByRole('heading', { name: /Fix it with one click/ })).toBeVisible();
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour.getByText(/The job ran again and completed/)).toBeVisible();
+  await expect(tour.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expectAccessible(visitor, 'landing tour');
+
   await visitor.getByRole('link', { name: 'Read the 5-minute guide' }).click();
   await expect(visitor.getByRole('heading', { name: 'Getting started' })).toBeVisible();
   await expectAccessible(visitor, 'getting started');
