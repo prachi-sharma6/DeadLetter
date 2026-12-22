@@ -4,7 +4,6 @@ import { userActor, writeAudit } from '../audit';
 import { DomainError } from '../errors';
 import { createSession, revokeOtherSessions, type SessionMeta } from './sessions';
 import { makeSlug } from './slug';
-import { createLoginChallenge } from './mfa';
 import { notifySecurityEvent, type IdentityDeps } from './users';
 
 /**
@@ -238,17 +237,6 @@ export async function signInWithGoogle(
     }
   }
   if (linked) await notifySecurityEvent(deps, user, 'google_linked', meta);
-  if (user.mfaEnabledAt) {
-    // Google proved the identity; two-step sign-in still asks for the authenticator code.
-    const challengeToken = await createLoginChallenge(deps.db, user.id, 'google');
-    await writeAudit(deps.db, userActor(user.id, auditMeta), {
-      action: 'user.mfa_challenged',
-      targetType: 'user',
-      targetId: user.id,
-      metadata: { method: 'google' },
-    });
-    return { user, created, mfaRequired: true as const, challengeToken };
-  }
   const { token, session } = await createSession(deps.db, user.id, meta);
   await writeAudit(deps.db, userActor(user.id, auditMeta), {
     action: 'user.logged_in',
@@ -256,5 +244,5 @@ export async function signInWithGoogle(
     targetId: session.id,
     metadata: { method: 'google' },
   });
-  return { user, created, mfaRequired: false as const, sessionToken: token, sessionId: session.id };
+  return { user, created, sessionToken: token, sessionId: session.id };
 }

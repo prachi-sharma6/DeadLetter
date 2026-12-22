@@ -1,12 +1,6 @@
 import {
   changePassword,
-  completeLoginChallenge,
   deleteAccount,
-  disableMfa,
-  enableMfa,
-  recoveryCodesLeft,
-  regenerateRecoveryCodes,
-  startMfaSetup,
   exportAccount,
   finishGoogleSignIn,
   GoogleSignInError,
@@ -35,10 +29,6 @@ import {
   deleteAccountSchema,
   forgotPasswordSchema,
   loginSchema,
-  mfaConfirmSchema,
-  mfaEnableSchema,
-  mfaLoginSchema,
-  mfaSetupSchema,
   resetPasswordSchema,
   signupSchema,
   tokenSchema,
@@ -50,12 +40,9 @@ import { ok, parse, route } from '../http/registry';
 import type { ApiConfig } from '../config';
 import {
   clearGoogleFlowCookie,
-  clearMfaChallengeCookie,
   clearSessionCookie,
   readGoogleFlowCookie,
-  readMfaChallengeCookie,
   setGoogleFlowCookie,
-  setMfaChallengeCookie,
   setSessionCookie,
 } from '../http/session-cookie';
 
@@ -113,39 +100,8 @@ export const authRoutes = [
     handler: async (req, res, deps) => {
       const input = parse(loginSchema, req.body);
       const r = await login(deps.identity, input, requestMeta(req));
-      if (r.mfaRequired) {
-        setMfaChallengeCookie(res, deps.config, r.challengeToken);
-        return { mfaRequired: true };
-      }
       setSessionCookie(res, deps.config, r.sessionToken);
-      return { mfaRequired: false, user: publicUser(r.user) };
-    },
-  }),
-  route({
-    method: 'post',
-    path: '/auth/login/mfa',
-    scope: 'public',
-    summary: 'Second step of signing in: the authenticator code (or a recovery code)',
-    limits: [(req) => [RULES.mfaIp, req.ip ?? '']],
-    handler: async (req, res, deps) => {
-      const { code } = parse(mfaLoginSchema, req.body);
-      const r = await completeLoginChallenge(
-        deps.identity,
-        readMfaChallengeCookie(req, deps.config),
-        code,
-        requestMeta(req),
-      ).catch((err: unknown) => {
-        // A finished challenge (expired, used up) can never succeed: drop its cookie. Wrong codes keep it.
-        if ((err as { code?: string }).code === 'UNAUTHENTICATED') clearMfaChallengeCookie(res, deps.config);
-        throw err;
-      });
-      clearMfaChallengeCookie(res, deps.config);
-      setSessionCookie(res, deps.config, r.sessionToken);
-      return {
-        user: publicUser(r.user),
-        usedRecoveryCode: r.usedRecoveryCode,
-        recoveryCodesLeft: r.recoveryCodesLeft,
-      };
+      return { user: publicUser(r.user) };
     },
   }),
   route({
@@ -184,10 +140,6 @@ export const authRoutes = [
       try {
         const profile = await finishGoogleSignIn(client, flow, req.query);
         const r = await signInWithGoogle(deps.identity, profile, requestMeta(req));
-        if (r.mfaRequired) {
-          setMfaChallengeCookie(res, deps.config, r.challengeToken);
-          return res.redirect(302, `/login?mfa=1${next !== '/' ? `&next=${encodeURIComponent(next)}` : ''}`);
-        }
         setSessionCookie(res, deps.config, r.sessionToken);
         return res.redirect(302, next);
       } catch (err) {
@@ -290,68 +242,6 @@ export const authRoutes = [
   }),
   route({
     method: 'get',
-    path: '/auth/mfa',
-    scope: 'user',
-    summary: 'Two-step sign-in status',
-    handler: async (req, _res, deps) => {
-      const { user } = requireAuth(req);
-      return {
-        enabled: user.mfaEnabledAt !== null,
-        enabledAt: user.mfaEnabledAt,
-        recoveryCodesLeft: user.mfaEnabledAt ? await recoveryCodesLeft(deps.db, user.id) : 0,
-        available: Boolean(deps.identity.encryptionKey),
-      };
-    },
-  }),
-  route({
-    method: 'post',
-    path: '/auth/mfa/setup',
-    scope: 'user',
-    summary: 'Start turning on two-step sign-in: returns the secret for the authenticator app',
-    limits: [(req) => (req.auth ? [RULES.sensitiveUser, req.auth.user.id] : null)],
-    handler: async (req, res, deps) => {
-      const { password } = parse(mfaSetupSchema, req.body);
-      res.setHeader('cache-control', 'no-store');
-      return ok(res, await startMfaSetup(deps.identity, requireAuth(req).actor, password));
-    },
-  }),
-  route({
-    method: 'post',
-    path: '/auth/mfa/enable',
-    scope: 'user',
-    summary: 'Finish turning on two-step sign-in with a first code; returns recovery codes once',
-    limits: [(req) => (req.auth ? [RULES.sensitiveUser, req.auth.user.id] : null)],
-    handler: async (req, res, deps) => {
-      const { code } = parse(mfaEnableSchema, req.body);
-      res.setHeader('cache-control', 'no-store');
-      return ok(res, await enableMfa(deps.identity, requireAuth(req).actor, code, requestMeta(req)));
-    },
-  }),
-  route({
-    method: 'post',
-    path: '/auth/mfa/disable',
-    scope: 'user',
-    summary: 'Turn off two-step sign-in (password and a current code required)',
-    limits: [(req) => (req.auth ? [RULES.sensitiveUser, req.auth.user.id] : null)],
-    handler: async (req, _res, deps) => {
-      await disableMfa(deps.identity, requireAuth(req).actor, parse(mfaConfirmSchema, req.body), requestMeta(req));
-      return { disabled: true };
-    },
-  }),
-  route({
-    method: 'post',
-    path: '/auth/mfa/recovery-codes',
-    scope: 'user',
-    summary: 'Replace the recovery codes (password and a current code required); returns them once',
-    limits: [(req) => (req.auth ? [RULES.sensitiveUser, req.auth.user.id] : null)],
-    handler: async (req, res, deps) => {
-      const input = parse(mfaConfirmSchema, req.body);
-      res.setHeader('cache-control', 'no-store');
-      return ok(res, await regenerateRecoveryCodes(deps.identity, requireAuth(req).actor, input, requestMeta(req)));
-    },
-  }),
-  route({
-    method: 'get',
     path: '/auth/sessions',
     scope: 'user',
     summary: 'Active sessions of the signed-in user',
@@ -407,8 +297,7 @@ export const authRoutes = [
     limits: [(req) => (req.auth ? [RULES.sensitiveUser, req.auth.user.id] : null)],
     handler: async (req, res, deps) => {
       const { actor } = requireAuth(req);
-      const input = parse(deleteAccountSchema, req.body);
-      await deleteAccount(deps.identity, actor, input.password, input.code);
+      await deleteAccount(deps.identity, actor, parse(deleteAccountSchema, req.body).password);
       clearSessionCookie(res, deps.config);
       return { deleted: true };
     },

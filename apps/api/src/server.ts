@@ -8,7 +8,7 @@ import {
   installGracefulShutdown,
   retryUntil,
 } from '@deadletter/runtime';
-import { parseEncryptionKey, pwnedPasswordCheck } from '@deadletter/core';
+import { pwnedPasswordCheck } from '@deadletter/core';
 import { createErrorReporter } from '@deadletter/shared';
 import { startWorker, type RunningWorker } from '@deadletter/worker';
 import { createApp } from './app';
@@ -33,7 +33,6 @@ const identity = {
   db,
   mailer: createMailer(config, logger),
   appOrigin: config.APP_ORIGIN,
-  encryptionKey: config.APP_ENCRYPTION_KEY ? parseEncryptionKey(config.APP_ENCRYPTION_KEY) : undefined,
   breachCheck:
     config.PASSWORD_BREACH_CHECK === 'on'
       ? pwnedPasswordCheck({

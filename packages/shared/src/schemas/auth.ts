@@ -100,28 +100,7 @@ export const changePasswordSchema = z
   })
   .superRefine(passwordsMatch('newPassword'));
 export const updateProfileSchema = z.object({ name: nameSchema });
-/** `code` is the two-step sign-in code (or a recovery code), required when two-step sign-in is on. */
-export const deleteAccountSchema = z.object({
-  password: z.string().min(1).max(128),
-  code: z.string().max(40).optional(),
-});
-
-/** A 6-digit authenticator code, or a recovery code like `a1b2c-d3e4f` (case and dashes ignored). */
-export const mfaCodeSchema = z
-  .string()
-  .trim()
-  .min(6, 'Enter the 6-digit code')
-  .max(40)
-  .transform((c) => c.replace(/[\s-]/g, '').toLowerCase());
-export const mfaLoginSchema = z.object({ code: mfaCodeSchema });
-export const mfaSetupSchema = z.object({ password: z.string().max(128).default('') });
-export const mfaEnableSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, 'Enter the 6-digit code from the app'),
-});
-export const mfaConfirmSchema = z.object({ password: z.string().max(128).default(''), code: mfaCodeSchema });
+export const deleteAccountSchema = z.object({ password: z.string().min(1).max(128) });
 
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

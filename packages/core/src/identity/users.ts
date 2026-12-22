@@ -9,7 +9,6 @@ import {
 import type { Mailer } from '../email/mailer';
 import { BadRequestError, DomainError, InvalidStateError, UnauthenticatedError } from '../errors';
 import { burnPasswordCheck, hashPassword, hashToken, newToken, verifyPassword } from './crypto';
-import { createLoginChallenge, verifySecondFactor } from './mfa';
 import { createSession, revokeOtherSessions, type SessionMeta } from './sessions';
 import { makeSlug } from './slug';
 
@@ -22,8 +21,6 @@ export interface IdentityDeps {
   onEmailError?: (err: unknown, purpose: string) => void;
   /** "Was this password in a data breach?" (Have I Been Pwned). Unset in tests and when turned off. */
   breachCheck?: (password: string) => Promise<boolean>;
-  /** APP_ENCRYPTION_KEY, for authenticator secrets. Without it two-step sign-in cannot be turned on. */
-  encryptionKey?: Buffer;
 }
 
 const VERIFY_TTL_MS = 24 * 60 * 60_000;
@@ -38,7 +35,6 @@ export const publicUser = (u: User) => ({
   /** False for accounts created with Google that never set a password. */
   hasPassword: u.passwordHash !== null,
   googleLinked: u.googleSub !== null,
-  mfaEnabled: u.mfaEnabledAt !== null,
   createdAt: u.createdAt,
 });
 export type PublicUser = ReturnType<typeof publicUser>;
@@ -178,24 +174,13 @@ export async function login(
     );
     throw new UnauthenticatedError('Incorrect email or password');
   }
-  if (user.mfaEnabledAt) {
-    // The password was right; the session waits for the authenticator code (see completeLoginChallenge).
-    const challengeToken = await createLoginChallenge(deps.db, user.id, 'password');
-    await writeAudit(deps.db, userActor(user.id, { requestId: meta.requestId, ip: meta.ip }), {
-      action: 'user.mfa_challenged',
-      targetType: 'user',
-      targetId: user.id,
-      metadata: { method: 'password' },
-    });
-    return { user, mfaRequired: true as const, challengeToken };
-  }
   const { token, session } = await createSession(deps.db, user.id, meta);
   await writeAudit(deps.db, userActor(user.id, { requestId: meta.requestId, ip: meta.ip }), {
     action: 'user.logged_in',
     targetType: 'session',
     targetId: session.id,
   });
-  return { user, mfaRequired: false as const, sessionToken: token, sessionId: session.id };
+  return { user, sessionToken: token, sessionId: session.id };
 }
 
 // ───────────────────────────── email verification & password reset ─────────────────────────────
@@ -300,7 +285,7 @@ export async function updateProfile(deps: IdentityDeps, actor: Actor, input: { n
  * Delete the account. Organizations where the user is the only member are deleted with it; if the user is the only
  * owner of an organization that has other members, ownership must be transferred first.
  */
-export async function deleteAccount(deps: IdentityDeps, actor: Actor, password: string, code?: string) {
+export async function deleteAccount(deps: IdentityDeps, actor: Actor, password: string) {
   const user = await deps.db.user.findUniqueOrThrow({ where: { id: actor.userId } });
   if (user.passwordHash === null) {
     // No password to confirm with (Google-only account): the user types their email address instead.
@@ -311,11 +296,6 @@ export async function deleteAccount(deps: IdentityDeps, actor: Actor, password: 
     }
   } else if (!(await verifyPassword(user.passwordHash, password))) {
     throw new BadRequestError('WRONG_PASSWORD', 'Incorrect password', { fields: { password: 'Incorrect password' } });
-  }
-  if (user.mfaEnabledAt && !(await verifySecondFactor(deps, user, code ?? ''))) {
-    throw new BadRequestError('WRONG_CODE', 'Enter a current code from your authenticator app (or a recovery code)', {
-      fields: { code: 'Incorrect or expired code' },
-    });
   }
   await deps.db.$transaction(async (tx) => {
     const memberships = await tx.membership.findMany({ where: { userId: user.id }, include: { org: true } });

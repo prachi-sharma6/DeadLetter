@@ -21,15 +21,7 @@ export const inviteMessage = (to: string, orgName: string, inviterName: string, 
 });
 
 /** What changed, in words the email can use: "Your password was changed." */
-export type SecurityEvent =
-  | 'password_changed'
-  | 'password_reset'
-  | 'password_set'
-  | 'google_linked'
-  | 'mfa_enabled'
-  | 'mfa_disabled'
-  | 'recovery_codes_regenerated'
-  | 'recovery_code_used';
+export type SecurityEvent = 'password_changed' | 'password_reset' | 'password_set' | 'google_linked';
 
 const SECURITY_TEXT: Record<SecurityEvent, { subject: string; body: string }> = {
   password_changed: { subject: 'Your DeadLetter password was changed', body: 'Your password was changed.' },
@@ -44,22 +36,6 @@ const SECURITY_TEXT: Record<SecurityEvent, { subject: string; body: string }> = 
   google_linked: {
     subject: 'Google sign-in was added to your DeadLetter account',
     body: 'Your account can now be signed in to with "Continue with Google".',
-  },
-  mfa_enabled: {
-    subject: 'Two-step sign-in is on for your DeadLetter account',
-    body: 'Two-step sign-in was turned on: signing in now also needs a code from your authenticator app.',
-  },
-  mfa_disabled: {
-    subject: 'Two-step sign-in was turned off for your DeadLetter account',
-    body: 'Two-step sign-in was turned off: signing in no longer asks for an authenticator code.',
-  },
-  recovery_codes_regenerated: {
-    subject: 'New DeadLetter recovery codes were created',
-    body: 'New recovery codes were created for two-step sign-in. The old ones no longer work.',
-  },
-  recovery_code_used: {
-    subject: 'A DeadLetter recovery code was used to sign in',
-    body: 'Someone signed in to your account with one of your recovery codes. Each code works once.',
   },
 };
 

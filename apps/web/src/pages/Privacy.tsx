@@ -20,8 +20,7 @@ export default function Privacy() {
         <ul>
           <li>
             <strong>Your account:</strong> your name and email address. If you choose a password, we store only a
-            one-way Argon2id hash of it, never the password itself. If you turn on two-step sign-in, we store your
-            authenticator key encrypted, and only one-way hashes of your recovery codes.
+            one-way Argon2id hash of it, never the password itself.
           </li>
           <li>
             <strong>If you sign in with Google:</strong> your name, your email address, whether Google has verified that
@@ -94,10 +93,6 @@ export default function Privacy() {
           <li>One session cookie that keeps you signed in. It is required for the dashboard to work.</li>
           <li>
             A short-lived cookie (10 minutes) during Google sign-in, to make sure the reply really came from Google.
-          </li>
-          <li>
-            A short-lived cookie (10 minutes) while you enter a two-step sign-in code, if you turned two-step sign-in
-            on.
           </li>
           <li>Your light or dark theme choice, saved in your browser only.</li>
         </ul>

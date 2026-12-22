@@ -8,8 +8,6 @@ import { loadApiConfig } from '../src/config';
 
 export const ORIGIN = 'http://localhost:5173';
 export const PASSWORD = 'Correct horse battery 9!';
-/** A fixed key for encrypting authenticator secrets in tests. */
-export const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7);
 
 let n = 0;
 export const uniqueEmail = (tag = 'user') => `${tag}-${Date.now().toString(36)}-${(n++).toString(36)}@example.test`;
@@ -43,7 +41,7 @@ export async function createTestApp(
     logger,
     db,
     redis,
-    identity: { db, mailer, appOrigin: ORIGIN, encryptionKey: TEST_ENCRYPTION_KEY, breachCheck: opts.breachCheck },
+    identity: { db, mailer, appOrigin: ORIGIN, breachCheck: opts.breachCheck },
   });
   return {
     app,

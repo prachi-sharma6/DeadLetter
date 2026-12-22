@@ -29,7 +29,7 @@ services:
         sync: false
       - key: DATABASE_CA_CERT # Supabase CA certificate (public); enables verified TLS
         sync: false
-      - key: APP_ENCRYPTION_KEY # 32 random bytes, base64: encrypts webhook and two-step sign-in secrets (docs/deploy/render.md)
+      - key: APP_ENCRYPTION_KEY # 32 random bytes, base64: encrypts webhook secrets (docs/deploy/render.md)
         sync: false
       - key: BREVO_API_KEY # email over HTTPS; Render's free plan blocks SMTP (docs/deploy/render.md)
         sync: false

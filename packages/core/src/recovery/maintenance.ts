@@ -137,7 +137,7 @@ export async function pruneRetention(db: PrismaClient, now = new Date(), opts: {
       DELETE FROM "OutboxMessage" WHERE "id" IN (
         SELECT "id" FROM "OutboxMessage" WHERE "dispatchedAt" < ${new Date(now.getTime() - 86_400_000)} LIMIT ${BATCH})`,
   );
-  const [idempotency, commands, bulk, groups, sessions, tokens, challenges] = await Promise.all([
+  const [idempotency, commands, bulk, groups, sessions, tokens] = await Promise.all([
     db.idempotencyRecord.deleteMany({ where: { expiresAt: { lt: now } } }),
     db.agentCommand.deleteMany({
       where: { status: { in: ['DONE', 'FAILED', 'CANCELLED', 'EXPIRED'] }, updatedAt: { lt: cutoff } },
@@ -146,7 +146,6 @@ export async function pruneRetention(db: PrismaClient, now = new Date(), opts: {
     db.errorGroup.deleteMany({ where: { lastSeenAt: { lt: cutoff }, jobs: { none: {} } } }),
     db.session.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 86_400_000) } } }),
     db.emailToken.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 86_400_000) } } }),
-    db.loginChallenge.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 86_400_000) } } }),
   ]);
   // Small but unbounded otherwise: the audit trail is kept a year, usage counters 90 days (quotas need only today),
   // invitations 30 days after they expired or were accepted.
@@ -190,6 +189,5 @@ export async function pruneRetention(db: PrismaClient, now = new Date(), opts: {
     errorGroups: groups.count,
     sessions: sessions.count,
     emailTokens: tokens.count,
-    loginChallenges: challenges.count,
   };
 }
