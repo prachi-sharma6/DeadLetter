@@ -367,10 +367,10 @@ function AppFrame({
               {s.bellOpen && <AlertsPanel />}
             </span>
             <span className="flex overflow-hidden rounded-lg border border-line bg-panel">
-              <span className="bg-panel-2 p-1.5 text-fg">
+              <span className="bg-panel-2 p-1.5 text-fg dark:bg-transparent dark:text-muted">
                 <Sun className="h-4 w-4" />
               </span>
-              <span className="p-1.5 text-muted">
+              <span className="p-1.5 text-muted dark:bg-panel-2 dark:text-fg">
                 <Moon className="h-4 w-4" />
               </span>
               <span className="p-1.5 text-muted">
@@ -400,7 +400,10 @@ function AppFrame({
             >
               {label}
               {label === 'Jobs' && jobsBadge ? (
-                <span className="rounded-full bg-bad px-1.5 py-px text-[11px] leading-4 font-semibold text-white">
+                <span
+                  data-t="jobs-badge"
+                  className="rounded-full bg-bad px-1.5 py-px text-[11px] leading-4 font-semibold text-white"
+                >
                   {jobsBadge}
                 </span>
               ) : null}
@@ -898,7 +901,7 @@ function ErrorGroup({
     <div className="card p-5">
       <div className="flex items-start justify-between gap-6">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 font-semibold">
+          <p data-t={rising ? 'error-group' : undefined} className="flex items-center gap-2 font-semibold">
             {title} <Badge>new</Badge>
             {rising && <Badge tone="bad">rising</Badge>}
           </p>
@@ -956,6 +959,7 @@ export function ErrorsScreen({ s }: { s: TourState }) {
               {STACK.map((line) => (
                 <span
                   key={line}
+                  data-t={line.includes('send-receipt.ts') ? 'stack-line' : undefined}
                   className={cx(
                     'block rounded px-1',
                     line.includes('send-receipt.ts') && 'dl-tour-mark bg-bad/15 font-semibold text-bad',

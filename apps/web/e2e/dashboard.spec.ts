@@ -288,15 +288,15 @@ test('visitors see the landing page and the getting-started guide', async ({ bro
   await visitor.getByRole('link', { name: 'Take the tour' }).click();
   const tour = visitor.locator('#tour');
   await expect(tour.getByRole('heading', { name: 'Take the tour' })).toBeVisible();
-  await expect(tour.getByText(/Type your name, your email and a password/)).toBeVisible();
+  await expect(tour.getByText('Type your name and email')).toBeVisible();
   // Tests run with reduced motion: nothing plays by itself and each step shows its end state at once.
   await expect(tour.getByRole('button', { name: 'Play' })).toHaveCount(0);
   await tour.getByRole('button', { name: /Step 7: Retry/ }).click();
   await expect(tour.getByRole('button', { name: /Step 7: Retry/ })).toHaveAttribute('aria-current', 'step');
-  await expect(tour.getByText(/open the job and click Retry/)).toBeVisible();
+  await expect(tour.getByText(/Once the cause is fixed, retry the job/)).toBeVisible();
   await expect(tour.getByRole('button', { name: 'Next step' })).toBeDisabled();
   await tour.getByRole('button', { name: 'Previous step' }).click();
-  await expect(tour.getByText(/your team is told the moment a job runs out of retries/)).toBeVisible();
+  await expect(tour.getByText(/One rule tells your team the moment a job gives up/)).toBeVisible();
   await expectAccessible(visitor, 'landing tour');
 
   await visitor.getByRole('link', { name: 'Read the 5-minute guide' }).click();

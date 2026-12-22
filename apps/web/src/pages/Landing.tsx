@@ -227,11 +227,11 @@ function HowItWorks() {
 
 function Tour() {
   return (
-    <section id="tour" className="mx-auto flex max-w-6xl scroll-mt-16 flex-col gap-6 px-6 pt-10 pb-16">
+    <section id="tour" className="mx-auto flex max-w-7xl scroll-mt-16 flex-col gap-6 px-6 pt-10 pb-16">
       <div className="flex flex-col gap-2">
         <h2 className="text-3xl font-semibold sm:text-4xl">Take the tour</h2>
         <p className="text-lg text-muted">
-          Real DeadLetter screens, from sign-up to a fixed job in seven steps. Pause any time or go at your own pace.
+          Real DeadLetter screens, from sign-up to a fixed job. The easy parts go fast; the panel explains each step.
         </p>
       </div>
       <ProductTour />
