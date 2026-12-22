@@ -17,7 +17,7 @@ export const googleErrorMessage = (reason: string | null) =>
   reason ? (REASONS[reason] ?? 'Google sign-in failed. Please try again.') : null;
 
 /** Google's "G" mark, in its official colours. */
-function GoogleMark() {
+export function GoogleMark() {
   return (
     <svg aria-hidden viewBox="0 0 48 48" className="h-[18px] w-[18px]">
       <path

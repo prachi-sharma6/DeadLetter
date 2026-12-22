@@ -1,443 +1,437 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react';
-import data from './shots.json';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react';
+import {
+  AlertsScreen,
+  ConnectScreen,
+  ErrorsScreen,
+  JOB_ROWS,
+  JobsScreen,
+  KeysScreen,
+  RetryScreen,
+  SignupScreen,
+  WORKER_CODE,
+  type TourState,
+} from './screens';
 
 /**
- * The landing page's product tour: the real DeadLetter screens, one step at a time, with a pointer that moves to
- * each button and clicks it. Not a video: visitors can pause, step back and forth, or jump to any step.
- *
- * The screenshots and the button positions come from scripts/capture-tour.ts, which drives the real app.
- * Run it again after the screens change.
+ * The landing page's product tour. Copies of the real DeadLetter screens (see screens.tsx) are driven by a short
+ * script per step: a pointer moves to a field or button, clicks it, and types, the way a person would. Visitors can
+ * pause, or jump to any step with the cards under the screen. With reduced motion nothing plays by itself, and
+ * picking a step shows its end state at once.
  */
 
-type ShotName = keyof typeof data.shots;
-/**
- * How long to stay on a screen. Routine clicks go by quickly; the screens that explain what DeadLetter is for
- * (the failed jobs, the cause, the retry that worked) stay up longer so they can be read.
- */
-type Pace = 'quick' | 'normal' | 'slow';
-type Frame = { shot: ShotName; pace: Pace; path: string; text: string };
-type Step = { title: string; summary: string; frames: Frame[] };
+/** The size the screens are laid out at; the stage is scaled to fit its column. */
+const STAGE_W = 1180;
+const STAGE_H = 700;
+
+type Ctx = {
+  /** Moves the pointer to the element marked data-t={target}. */
+  move: (target: string, ms?: number) => Promise<void>;
+  /** Presses the element under the pointer. */
+  click: (target: string) => Promise<void>;
+  /** Moves to a text box, clicks it and types into it, one letter at a time. */
+  type: (target: string, field: keyof TourState, text: string, perChar?: number) => Promise<void>;
+  set: (patch: Partial<TourState>) => void;
+  wait: (ms: number) => Promise<void>;
+};
+
+type Step = {
+  title: string;
+  path: string;
+  text: string;
+  screen: (s: TourState) => ReactNode;
+  run: (c: Ctx) => Promise<void>;
+  /** How long the finished step stays up before the next one. Longer for the screens that matter most. */
+  hold: number;
+};
+
+const PASSWORD = 'Receipts-2026!';
 
 const STEPS: Step[] = [
   {
     title: 'Sign up',
-    summary: 'Create your free account',
-    frames: [
-      {
-        shot: 'signup',
-        pace: 'normal',
-        path: '/signup',
-        text: 'Type your name, your email and a password. The ticks turn green as your password gets strong enough. Then click Create account.',
-      },
-      {
-        shot: 'overview-new',
-        pace: 'quick',
-        path: '/checkout',
-        text: 'You land on your first project. A short checklist shows the three things to do next. Click API keys at the top.',
-      },
-    ],
+    path: '/signup',
+    text: 'Type your name, your email and a password. Each rule turns green as the password gets strong enough.',
+    screen: (s) => <SignupScreen s={s} />,
+    hold: 900,
+    run: async (c) => {
+      await c.wait(500);
+      await c.type('name', 'name', 'Asha Rao');
+      await c.type('email', 'email', 'asha@acme.dev');
+      c.set({ scrollY: 150 });
+      await c.wait(450);
+      await c.type('pw', 'pw', PASSWORD, 70);
+      await c.type('pw2', 'pw2', PASSWORD, 40);
+      await c.move('create');
+      await c.click('create');
+      c.set({ focus: undefined, creating: true });
+      await c.wait(900);
+    },
   },
   {
     title: 'Get a key',
-    summary: 'Get an API key for your app',
-    frames: [
-      {
-        shot: 'keys',
-        pace: 'quick',
-        path: '/checkout/keys',
-        text: 'An API key is like a password for your app. It lets your app send its jobs to DeadLetter. Click New key.',
-      },
-      {
-        shot: 'keys-new',
-        pace: 'quick',
-        path: '/checkout/keys',
-        text: 'Give the key a name so you remember where it is used, then click Create key.',
-      },
-      {
-        shot: 'keys-copy',
-        pace: 'normal',
-        path: '/checkout/keys',
-        text: 'Copy the key and keep it somewhere safe. It is only shown once.',
-      },
-    ],
+    path: '/checkout/keys',
+    text: 'Create an API key and copy it. Your app uses this key to send its jobs to DeadLetter.',
+    screen: (s) => <KeysScreen s={s} />,
+    hold: 700,
+    run: async (c) => {
+      await c.wait(600);
+      await c.move('new-key');
+      await c.click('new-key');
+      c.set({ keyDialog: 'new' });
+      await c.wait(400);
+      await c.type('key-name', 'keyName', 'production workers');
+      await c.move('create-key');
+      await c.click('create-key');
+      c.set({ keyDialog: 'reveal', keyRow: true, focus: undefined });
+      await c.wait(700);
+      await c.move('copy-key');
+      await c.click('copy-key');
+      c.set({ keyCopied: true });
+      await c.wait(900);
+      await c.move('saved-it');
+      await c.click('saved-it');
+      c.set({ keyDialog: undefined });
+    },
   },
   {
     title: 'Connect',
-    summary: 'Connect your app',
-    frames: [
-      {
-        shot: 'connect',
-        pace: 'normal',
-        path: '/checkout/setup',
-        text: 'Open Setup & SDK. Copy the install command and add a few lines to your app. The page shows you exactly what to paste.',
-      },
-      {
-        shot: 'connect-copied',
-        pace: 'slow',
-        path: '/checkout/setup',
-        text: 'That is all the setup. From now on, every background job your app runs shows up in DeadLetter by itself.',
-      },
-    ],
+    path: '/checkout/docs',
+    text: 'Install the SDK and add a few lines to your worker. From then on every job it runs shows up here.',
+    screen: (s) => <ConnectScreen s={s} />,
+    hold: 1800,
+    run: async (c) => {
+      await c.wait(600);
+      await c.move('copy-install');
+      await c.click('copy-install');
+      c.set({ installCopied: true });
+      await c.wait(700);
+      for (let i = 1; i <= WORKER_CODE.length; i += 3) {
+        c.set({ codeChars: i });
+        await c.wait(24);
+      }
+      c.set({ codeChars: WORKER_CODE.length });
+    },
   },
   {
     title: 'Watch jobs',
-    summary: 'See every job in one list',
-    frames: [
-      {
-        shot: 'jobs',
-        pace: 'normal',
-        path: '/checkout/jobs',
-        text: 'The Jobs page lists every job: what ran, what finished and what failed. Click Failed to see only the problems.',
-      },
-      {
-        shot: 'jobs-failed',
-        pace: 'slow',
-        path: '/checkout/jobs?status=failed',
-        text: 'Now only the jobs that need you are left. “Dead letter” means a job used up all its retries and stopped.',
-      },
-    ],
+    path: '/checkout/jobs',
+    text: 'Jobs appear the moment your app runs them. Click Failed to see only the ones that need you.',
+    screen: (s) => <JobsScreen s={s} />,
+    hold: 2600,
+    run: async (c) => {
+      for (let i = 1; i <= JOB_ROWS; i++) {
+        c.set({ jobRows: i });
+        await c.wait(380);
+      }
+      await c.wait(500);
+      await c.move('failed-filter');
+      await c.click('failed-filter');
+      c.set({ failedView: true });
+    },
   },
   {
     title: 'Find the cause',
-    summary: 'Find out why it failed',
-    frames: [
-      {
-        shot: 'errors',
-        pace: 'slow',
-        path: '/checkout/errors',
-        text: 'Errors puts failures with the same cause together, so 12 failures become one problem to fix. Click to see the details.',
-      },
-      {
-        shot: 'errors-open',
-        pace: 'slow',
-        path: '/checkout/errors',
-        text: 'The stack trace points to the exact line of code that broke. Here, the email server timed out.',
-      },
-    ],
+    path: '/checkout/errors',
+    text: 'Failures with the same cause are grouped, so 12 failures are one problem. Open it to see the line that broke.',
+    screen: (s) => <ErrorsScreen s={s} />,
+    hold: 3200,
+    run: async (c) => {
+      await c.wait(1400);
+      await c.move('stack-toggle');
+      await c.click('stack-toggle');
+      c.set({ stackOpen: true });
+    },
   },
   {
     title: 'Get alerts',
-    summary: 'Get told when something breaks',
-    frames: [
-      {
-        shot: 'alerts',
-        pace: 'quick',
-        path: '/checkout/alerts',
-        text: 'You do not have to keep checking. On the Alerts page, click New rule.',
-      },
-      {
-        shot: 'alerts-new',
-        pace: 'normal',
-        path: '/checkout/alerts',
-        text: 'Choose when to be told, like “a job runs out of retries”. Tick Email to get the alert in your inbox.',
-      },
-      {
-        shot: 'alerts-email',
-        pace: 'quick',
-        path: '/checkout/alerts',
-        text: 'Click Create rule.',
-      },
-      {
-        shot: 'alerts-saved',
-        pace: 'normal',
-        path: '/checkout/alerts',
-        text: 'Done. Next time a job fails for good, your team hears about it within seconds.',
-      },
-    ],
+    path: '/checkout/alerts',
+    text: 'Make one rule, and your team is told the moment a job runs out of retries: in the app and by email.',
+    screen: (s) => <AlertsScreen s={s} />,
+    hold: 2400,
+    run: async (c) => {
+      await c.wait(500);
+      await c.move('new-rule');
+      await c.click('new-rule');
+      c.set({ ruleDialog: true });
+      await c.wait(600);
+      await c.move('rule-email');
+      await c.click('rule-email');
+      c.set({ ruleEmail: true });
+      await c.wait(400);
+      await c.move('create-rule');
+      await c.click('create-rule');
+      c.set({ ruleDialog: false, ruleSaved: true });
+      await c.wait(1300);
+      c.set({ alertFired: true });
+      await c.wait(700);
+      await c.move('bell');
+      await c.click('bell');
+      c.set({ bellOpen: true });
+    },
   },
   {
     title: 'Retry',
-    summary: 'Fix it with one click',
-    frames: [
-      {
-        shot: 'retry',
-        pace: 'normal',
-        path: '/checkout/jobs/receipt-2041',
-        text: 'Once the email server is back, open the failed job and click Retry.',
-      },
-      {
-        shot: 'retry-waiting',
-        pace: 'quick',
-        path: '/checkout/jobs/receipt-2041',
-        text: 'DeadLetter asks your app to run the job again.',
-      },
-      {
-        shot: 'retry-done',
-        pace: 'slow',
-        path: '/checkout/jobs/receipt-2041',
-        text: 'The job ran again and completed. The customer gets their receipt, and nobody had to dig through logs.',
-      },
-    ],
+    path: '/checkout/jobs/receipt-2041',
+    text: 'Once the cause is fixed, open the job and click Retry. DeadLetter runs it again and shows the result live.',
+    screen: (s) => <RetryScreen s={s} />,
+    hold: 3500,
+    run: async (c) => {
+      await c.wait(900);
+      await c.move('retry');
+      await c.click('retry');
+      c.set({ retry: 'retrying', toast: 'Retry scheduled' });
+      await c.wait(2000);
+      c.set({ retry: 'done' });
+      await c.wait(1200);
+      c.set({ toast: undefined });
+    },
   },
 ];
 
-const IMAGES = import.meta.glob<string>('./*.webp', { eager: true, query: '?url', import: 'default' });
-const imageOf = (shot: ShotName) => IMAGES[`./${shot}.webp`]!;
-
-/** Every frame in order, with the step it belongs to. */
-const FRAMES = STEPS.flatMap((step, s) =>
-  step.frames.map((frame, f) => ({ ...frame, step: s, first: f === 0, target: data.shots[frame.shot].target })),
-);
-const firstFrameOf = (step: number) => FRAMES.findIndex((f) => f.step === step);
-
-// Timing of one frame, in milliseconds.
-const TIMING: Record<Pace, { settle: number; move: number; read: number }> = {
-  // settle: look at the new screen before moving; move: the pointer's trip to the button; read: a frame
-  // with nothing to click.
-  quick: { settle: 250, move: 650, read: 1500 },
-  normal: { settle: 700, move: 850, read: 2600 },
-  slow: { settle: 2200, move: 950, read: 4500 },
-};
-const PRESS = 400; // the click
-
-type Phase = 'look' | 'move' | 'press';
-
-function prefersReducedMotion() {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+class Stopped extends Error {}
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function ProductTour() {
-  const [index, setIndex] = useState(0);
-  const [phase, setPhase] = useState<Phase>('look');
+  const [step, setStep] = useState(0);
+  const [state, setState] = useState<TourState>({});
+  const [pointer, setPointer] = useState({ x: STAGE_W * 0.62, y: STAGE_H * 0.7, ms: 0 });
+  const [clickAt, setClickAt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [finished, setFinished] = useState(false);
-  const [near, setNear] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const [scale, setScale] = useState(0.9);
+  const [instant] = useState(prefersReducedMotion);
+
+  const box = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const run = useRef(0);
+  const playingRef = useRef(false);
+  const visible = useRef(false);
   const started = useRef(false);
-  const root = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLOListElement>(null);
 
-  // Load the screenshots only when the tour is close, and play only while it is on screen.
-  useEffect(() => {
-    const el = root.current;
+  // Fit the stage to its column.
+  useLayoutEffect(() => {
+    const el = box.current;
     if (!el) return;
-    const nearBy = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setNear(true), {
-      rootMargin: '800px 0px',
-    });
-    const onScreen = new IntersectionObserver(
-      (e) => {
-        const seen = e.some((x) => x.isIntersecting);
-        setVisible(seen);
-        // Start by itself the first time it scrolls into view, unless the visitor prefers less motion.
-        if (seen && !started.current) {
-          started.current = true;
-          if (!prefersReducedMotion()) setPlaying(true);
-        }
-      },
-      { threshold: 0.3 },
-    );
-    nearBy.observe(el);
-    onScreen.observe(el);
-    return () => {
-      nearBy.disconnect();
-      onScreen.disconnect();
-    };
+    const fit = () => setScale(el.clientWidth / STAGE_W);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
-  const frame = FRAMES[index]!;
-
-  // On narrow screens the step list scrolls sideways: keep the current step in sight.
-  useEffect(() => {
-    const ol = list.current;
-    const item = ol?.children[frame.step] as HTMLElement | undefined;
-    if (ol && item && ol.scrollWidth > ol.clientWidth) ol.scrollTo({ left: item.offsetLeft - 8, behavior: 'smooth' });
-  }, [frame.step]);
-  const last = index === FRAMES.length - 1;
-
-  const goTo = useCallback((i: number) => {
-    setIndex(Math.max(0, Math.min(FRAMES.length - 1, i)));
-    setPhase('look');
-    setFinished(false);
-  }, []);
-
-  // The timeline of one frame: look, move the pointer to the button, click, show the next screen.
-  useEffect(() => {
-    if (!playing || !visible) return;
-    let wait: number;
-    let next: () => void;
-    if (!frame.target) {
-      wait = TIMING[frame.pace].read;
-      next = () => {
-        if (last) {
-          setPlaying(false);
-          setFinished(true);
-        } else goTo(index + 1);
+  const play = useCallback(
+    async (index: number) => {
+      const token = ++run.current;
+      const alive = () => {
+        if (run.current !== token) throw new Stopped();
       };
-    } else if (phase === 'look') {
-      wait = TIMING[frame.pace].settle;
-      next = () => setPhase('move');
-    } else if (phase === 'move') {
-      wait = TIMING[frame.pace].move + 250;
-      next = () => setPhase('press');
-    } else {
-      wait = PRESS;
-      next = () => goTo(index + 1);
-    }
-    const timer = window.setTimeout(next, wait);
-    return () => window.clearTimeout(timer);
-  }, [playing, visible, phase, index, frame.target, frame.pace, last, goTo]);
+      const held = () => !playingRef.current || !visible.current;
+      /** Waits `ms` of playing time: it stops counting while paused, and ends at once when another run starts. */
+      const wait = async (ms: number) => {
+        if (instant) return alive();
+        let left = ms;
+        while (left > 0 || held()) {
+          const t = performance.now();
+          await new Promise((r) => setTimeout(r, 30));
+          alive();
+          if (!held()) left -= performance.now() - t;
+        }
+      };
+      const set = (patch: Partial<TourState>) => {
+        alive();
+        setState((s) => ({ ...s, ...patch }));
+      };
+      const move = async (target: string, ms = 750) => {
+        await nextFrame();
+        alive();
+        const el = stage.current?.querySelector<HTMLElement>(`[data-t="${target}"]`);
+        const root = stage.current?.getBoundingClientRect();
+        if (!el || !root) return;
+        const r = el.getBoundingClientRect();
+        const k = root.width / STAGE_W;
+        // Text boxes are clicked near the start of the text, everything else in the middle.
+        const x = el.hasAttribute('data-input') ? r.left - root.left + 28 * k : r.left - root.left + r.width / 2;
+        const y = r.top - root.top + r.height * 0.6;
+        setPointer({ x: x / k, y: y / k, ms: instant ? 0 : ms });
+        await wait(ms + 80);
+      };
+      const click = async (target: string) => {
+        set({ pressed: target });
+        if (!instant) setClickAt((n) => n + 1);
+        await wait(160);
+        set({ pressed: undefined });
+        await wait(120);
+      };
+      const type = async (target: string, field: keyof TourState, text: string, perChar = 55) => {
+        await move(target);
+        await click(target);
+        set({ focus: target });
+        if (instant) return set({ [field]: text });
+        for (let i = 1; i <= text.length; i++) {
+          set({ [field]: text.slice(0, i) });
+          await wait(perChar + ((i * 37) % 30));
+        }
+        await wait(200);
+      };
 
-  // Where the pointer is: on this frame's button once it has moved there, otherwise where it last clicked.
-  const lastTarget = useMemo(() => {
-    for (let i = index - 1; i >= 0; i--) if (FRAMES[i]!.target) return FRAMES[i]!.target;
-    return null;
-  }, [index]);
-  const atButton = frame.target && (phase !== 'look' || !playing);
-  const spot = atButton ? frame.target : lastTarget;
-  const pointer = spot ? { x: spot.x + spot.w / 2, y: spot.y + spot.h * 0.62 } : { x: 50, y: 62 };
+      try {
+        // Play from this step to the end, one step after another.
+        for (let i = index; i < STEPS.length; i++) {
+          alive();
+          setStep(i);
+          setFinished(false);
+          setState({});
+          await STEPS[i]!.run({ move, click, type, set, wait });
+          set({ focus: undefined });
+          if (instant) return;
+          await wait(STEPS[i]!.hold);
+        }
+        setFinished(true);
+        setPlaying(false);
+        playingRef.current = false;
+      } catch (e) {
+        if (!(e instanceof Stopped)) throw e;
+      }
+    },
+    [instant],
+  );
 
-  const togglePlay = () => {
-    if (finished) {
-      goTo(0);
-      setPlaying(true);
-      return;
-    }
-    setPlaying((p) => !p);
+  const setPlay = (p: boolean) => {
+    playingRef.current = p;
+    setPlaying(p);
   };
 
+  // Show the first step; start playing by itself the first time it scrolls into view.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    void play(0);
+    const seen = new IntersectionObserver(
+      (entries) => {
+        visible.current = entries.some((e) => e.isIntersecting);
+        if (visible.current && !started.current && !instant) {
+          started.current = true;
+          playingRef.current = true;
+          setPlaying(true);
+        }
+      },
+      { threshold: 0.35 },
+    );
+    seen.observe(el);
+    const runs = run;
+    return () => {
+      seen.disconnect();
+      runs.current++; // stop the script
+    };
+  }, [play, instant]);
+
+  const goTo = (i: number) => {
+    started.current = true;
+    if (!instant) setPlay(true);
+    void play(Math.max(0, Math.min(STEPS.length - 1, i)));
+  };
+  const toggle = () => {
+    if (finished) return goTo(0);
+    started.current = true;
+    setPlay(!playingRef.current);
+  };
+
+  const current = STEPS[step]!;
+
   return (
-    <div ref={root} className="flex flex-col gap-4">
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="overflow-hidden rounded-xl border border-line bg-panel shadow-lg">
-          <div aria-hidden className="flex items-center gap-3 border-b border-line bg-panel-2 px-4 py-2.5">
-            <span className="flex gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-line" />
-              <span className="h-2.5 w-2.5 rounded-full bg-line" />
-              <span className="h-2.5 w-2.5 rounded-full bg-line" />
-            </span>
-            <span className="min-w-0 flex-1 truncate rounded-md border border-line bg-panel px-3 py-1 font-mono text-xs text-muted">
-              deadletter.onrender.com{frame.path}
-            </span>
-          </div>
-          <div className="relative overflow-hidden bg-bg" style={{ aspectRatio: `${data.width} / ${data.height}` }}>
-            {near &&
-              FRAMES.map((f, i) => (
-                <img
-                  key={f.shot}
-                  src={imageOf(f.shot)}
-                  alt={i === index ? `${STEPS[f.step]!.summary}: ${f.text}` : ''}
-                  aria-hidden={i === index ? undefined : true}
-                  width={data.width}
-                  height={data.height}
-                  decoding="async"
-                  draggable={false}
-                  className={`absolute inset-0 h-full w-full transition-opacity duration-500 ${
-                    i === index ? 'opacity-100' : 'opacity-0'
-                  }`}
-                />
-              ))}
-            {frame.target && atButton && (
+    <div className="flex flex-col gap-5">
+      <div className="overflow-hidden rounded-xl border border-line bg-panel shadow-xl">
+        <div aria-hidden className="flex items-center gap-3 border-b border-line bg-panel-2 px-4 py-2.5">
+          <span className="flex gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
+          </span>
+          <span className="mx-auto w-full max-w-md truncate rounded-md border border-line bg-panel px-3 py-1 text-center font-mono text-xs text-muted">
+            deadletter.onrender.com{current.path}
+          </span>
+          <span className="w-12" />
+        </div>
+        <div ref={box} className="relative overflow-hidden" style={{ height: STAGE_H * scale }}>
+          <div
+            ref={stage}
+            aria-hidden
+            inert
+            className="absolute top-0 left-0 origin-top-left overflow-hidden select-none"
+            style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})` }}
+          >
+            <div key={step} className="dl-tour-screen h-full">
+              {current.screen(state)}
+            </div>
+            {!instant && (
               <span
-                aria-hidden
-                key={`ring-${index}`}
-                className={`dl-tour-ring pointer-events-none absolute rounded-lg ${playing ? 'dl-tour-ring-late' : ''}`}
-                style={{
-                  left: `${frame.target.x}%`,
-                  top: `${frame.target.y}%`,
-                  width: `${frame.target.w}%`,
-                  height: `${frame.target.h}%`,
-                  ...({ '--move': `${TIMING[frame.pace].move}ms` } as CSSProperties),
-                }}
-              />
-            )}
-            <span
-              aria-hidden
-              className="dl-tour-pointer pointer-events-none absolute"
-              style={
-                {
-                  left: `${pointer.x}%`,
-                  top: `${pointer.y}%`,
-                  '--move': `${TIMING[frame.pace].move}ms`,
-                } as CSSProperties
-              }
-            >
-              {phase === 'press' && <span key={`click-${index}`} className="dl-tour-click" />}
-              <svg
-                viewBox="0 0 24 24"
-                className={`h-7 w-7 drop-shadow-md transition-transform duration-150 ${phase === 'press' ? 'scale-75' : ''}`}
+                className="dl-tour-pointer pointer-events-none absolute z-40"
+                style={{ left: pointer.x, top: pointer.y, transitionDuration: `${pointer.ms}ms` }}
               >
-                <path
-                  d="M4 2.5 L4 19.5 L8.6 15.4 L11.6 22 L14.6 20.7 L11.7 14.2 L18 14.2 Z"
-                  fill="#0f172a"
-                  stroke="#fff"
-                  strokeWidth="1.6"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
+                {clickAt > 0 && <span key={clickAt} className="dl-tour-click" />}
+                <svg
+                  viewBox="0 0 24 24"
+                  className={`h-7 w-7 drop-shadow-md transition-transform duration-100 ${state.pressed ? 'scale-75' : ''}`}
+                >
+                  <path
+                    d="M4 2.5 L4 19.5 L8.6 15.4 L11.6 22 L14.6 20.7 L11.7 14.2 L18 14.2 Z"
+                    fill="#0f172a"
+                    stroke="#fff"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            )}
           </div>
         </div>
+      </div>
 
-        <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-line bg-panel p-4">
-          <ol
-            ref={list}
-            className="relative flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0"
-          >
-            {STEPS.map((step, s) => {
-              const current = s === frame.step;
-              const done = s < frame.step || (finished && s === frame.step);
-              return (
-                <li key={step.title} className="shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => goTo(firstFrameOf(s))}
-                    aria-current={current ? 'step' : undefined}
-                    className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left lg:py-1.5 text-sm font-medium transition-colors ${
-                      current
-                        ? 'border-brand bg-brand/10 text-fg'
-                        : 'border-line bg-panel text-muted hover:border-brand/50 hover:text-fg'
-                    }`}
-                  >
-                    <span
-                      aria-hidden
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                        done ? 'bg-ok text-white' : current ? 'bg-brand text-brand-fg' : 'bg-panel-2 text-muted'
-                      }`}
-                    >
-                      {done ? <Check className="h-3.5 w-3.5" /> : s + 1}
-                    </span>
-                    <span className="whitespace-nowrap">
-                      <span className="sr-only">Step {s + 1}: </span>
-                      {step.title}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-          <div className="flex flex-col gap-1.5 border-t border-line pt-4">
-            <h3 className="font-display text-lg font-semibold">
-              <span className="sr-only">
-                Step {frame.step + 1} of {STEPS.length}:{' '}
-              </span>
-              {STEPS[frame.step]!.summary}
-            </h3>
-            <p key={index} className="dl-tour-text min-h-[6.5rem] text-[15px] leading-relaxed text-fg">
-              {frame.text}
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5" aria-hidden>
-            {FRAMES.map((f, i) =>
-              f.step === frame.step ? (
-                <span key={f.shot} className={`h-1.5 flex-1 rounded-full ${i <= index ? 'bg-brand' : 'bg-line'}`} />
-              ) : null,
-            )}
-          </div>
-          <div className="flex items-center gap-2">
+      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        {STEPS.map((s, i) => (
+          <li key={s.title}>
             <button
               type="button"
-              onClick={() => goTo(index - 1)}
-              disabled={index === 0}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-panel text-fg hover:bg-panel-2 disabled:opacity-40"
+              onClick={() => goTo(i)}
+              aria-current={i === step ? 'step' : undefined}
+              className={`flex h-full w-full flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                i === step
+                  ? 'border-brand/60 bg-brand-soft text-fg'
+                  : 'border-line bg-panel text-muted hover:border-brand/40 hover:text-fg'
+              }`}
             >
-              <ChevronLeft aria-hidden className="h-5 w-5" />
-              <span className="sr-only">Previous</span>
+              <span className="font-mono text-[11px]">{String(i + 1).padStart(2, '0')}</span>
+              <span className="text-sm font-semibold">
+                <span className="sr-only">Step {i + 1}: </span>
+                {s.title}
+              </span>
             </button>
+          </li>
+        ))}
+      </ol>
+
+      <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+        <p key={step} className="dl-tour-text max-w-2xl text-center text-base text-muted sm:text-lg">
+          {current.text}
+        </p>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => goTo(step - 1)}
+            disabled={step === 0}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-panel hover:bg-panel-2 disabled:opacity-40"
+          >
+            <ChevronLeft aria-hidden className="h-4 w-4" />
+            <span className="sr-only">Previous step</span>
+          </button>
+          {!instant && (
             <button
               type="button"
-              onClick={togglePlay}
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg hover:bg-brand-hover"
+              onClick={toggle}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-panel px-3 text-sm font-semibold hover:bg-panel-2"
             >
               {finished ? (
                 <>
@@ -453,16 +447,16 @@ export function ProductTour() {
                 </>
               )}
             </button>
-            <button
-              type="button"
-              onClick={() => goTo(index + 1)}
-              disabled={last}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-panel text-fg hover:bg-panel-2 disabled:opacity-40"
-            >
-              <ChevronRight aria-hidden className="h-5 w-5" />
-              <span className="sr-only">Next</span>
-            </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={() => goTo(step + 1)}
+            disabled={step === STEPS.length - 1}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-panel hover:bg-panel-2 disabled:opacity-40"
+          >
+            <ChevronRight aria-hidden className="h-4 w-4" />
+            <span className="sr-only">Next step</span>
+          </button>
         </div>
       </div>
     </div>

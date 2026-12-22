@@ -281,17 +281,12 @@ h2 {
 }
 
 /*
- * Landing page product tour (pages/tour/ProductTour.tsx): the pointer glides to each button, a ring marks the
- * button, and a ripple shows the click. Without motion the pointer simply jumps.
+ * Landing page product tour (pages/tour/): a pointer glides to each field or button and clicks it, text is typed
+ * with a blinking caret, and new things (rows, dialogs, toasts) ease in. Without motion the tour shows each step's
+ * end state, so none of this runs.
  */
 .dl-tour-pointer {
   transform: translate(-4px, -3px);
-  z-index: 2;
-}
-.dl-tour-ring {
-  box-shadow:
-    0 0 0 3px var(--brand),
-    0 0 0 8px color-mix(in srgb, var(--brand) 25%, transparent);
 }
 .dl-tour-click {
   position: absolute;
@@ -306,21 +301,35 @@ h2 {
 }
 @media (prefers-reduced-motion: no-preference) {
   .dl-tour-pointer {
-    transition:
-      left var(--move, 0.85s) cubic-bezier(0.45, 0, 0.2, 1),
-      top var(--move, 0.85s) cubic-bezier(0.45, 0, 0.2, 1);
-  }
-  .dl-tour-ring {
-    animation: dl-fade-in 0.3s ease-out both;
-  }
-  .dl-tour-ring-late {
-    animation-delay: calc(var(--move, 0.85s) - 0.2s);
+    transition-property: left, top;
+    transition-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
   }
   .dl-tour-click {
-    animation: dl-click 0.4s ease-out both;
+    animation: dl-click 0.45s ease-out both;
   }
-  .dl-tour-text {
-    animation: dl-pop 0.4s ease-out both;
+  .dl-tour-text,
+  .dl-tour-row {
+    animation: dl-pop 0.35s ease-out both;
+  }
+  .dl-tour-pop {
+    animation: dl-fade-in 0.2s ease-out both;
+  }
+  .dl-tour-screen {
+    animation: dl-fade-in 0.35s ease-out both;
+  }
+  .dl-tour-open {
+    animation: dl-pop 0.3s ease-out both;
+  }
+  .dl-tour-scroll {
+    transition: transform 0.6s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .dl-caret {
+    animation: dl-blink 1s steps(1) infinite;
+  }
+}
+@keyframes dl-blink {
+  50% {
+    opacity: 0;
   }
 }
 @keyframes dl-fade-in {
