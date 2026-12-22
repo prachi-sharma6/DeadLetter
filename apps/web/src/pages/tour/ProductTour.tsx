@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Check, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react';
 import data from './shots.json';
 
@@ -11,7 +11,12 @@ import data from './shots.json';
  */
 
 type ShotName = keyof typeof data.shots;
-type Frame = { shot: ShotName; path: string; text: string };
+/**
+ * How long to stay on a screen. Routine clicks go by quickly; the screens that explain what DeadLetter is for
+ * (the failed jobs, the cause, the retry that worked) stay up longer so they can be read.
+ */
+type Pace = 'quick' | 'normal' | 'slow';
+type Frame = { shot: ShotName; pace: Pace; path: string; text: string };
 type Step = { title: string; summary: string; frames: Frame[] };
 
 const STEPS: Step[] = [
@@ -21,11 +26,13 @@ const STEPS: Step[] = [
     frames: [
       {
         shot: 'signup',
+        pace: 'normal',
         path: '/signup',
         text: 'Type your name, your email and a password. The ticks turn green as your password gets strong enough. Then click Create account.',
       },
       {
         shot: 'overview-new',
+        pace: 'quick',
         path: '/checkout',
         text: 'You land on your first project. A short checklist shows the three things to do next. Click API keys at the top.',
       },
@@ -37,16 +44,19 @@ const STEPS: Step[] = [
     frames: [
       {
         shot: 'keys',
+        pace: 'quick',
         path: '/checkout/keys',
         text: 'An API key is like a password for your app. It lets your app send its jobs to DeadLetter. Click New key.',
       },
       {
         shot: 'keys-new',
+        pace: 'quick',
         path: '/checkout/keys',
         text: 'Give the key a name so you remember where it is used, then click Create key.',
       },
       {
         shot: 'keys-copy',
+        pace: 'normal',
         path: '/checkout/keys',
         text: 'Copy the key and keep it somewhere safe. It is only shown once.',
       },
@@ -58,11 +68,13 @@ const STEPS: Step[] = [
     frames: [
       {
         shot: 'connect',
+        pace: 'normal',
         path: '/checkout/setup',
         text: 'Open Setup & SDK. Copy the install command and add a few lines to your app. The page shows you exactly what to paste.',
       },
       {
         shot: 'connect-copied',
+        pace: 'slow',
         path: '/checkout/setup',
         text: 'That is all the setup. From now on, every background job your app runs shows up in DeadLetter by itself.',
       },
@@ -74,11 +86,13 @@ const STEPS: Step[] = [
     frames: [
       {
         shot: 'jobs',
+        pace: 'normal',
         path: '/checkout/jobs',
         text: 'The Jobs page lists every job: what ran, what finished and what failed. Click Failed to see only the problems.',
       },
       {
         shot: 'jobs-failed',
+        pace: 'slow',
         path: '/checkout/jobs?status=failed',
         text: 'Now only the jobs that need you are left. “Dead letter” means a job used up all its retries and stopped.',
       },
@@ -90,11 +104,13 @@ const STEPS: Step[] = [
     frames: [
       {
         shot: 'errors',
+        pace: 'slow',
         path: '/checkout/errors',
         text: 'Errors puts failures with the same cause together, so 12 failures become one problem to fix. Click to see the details.',
       },
       {
         shot: 'errors-open',
+        pace: 'slow',
         path: '/checkout/errors',
         text: 'The stack trace points to the exact line of code that broke. Here, the email server timed out.',
       },
@@ -106,21 +122,25 @@ const STEPS: Step[] = [
     frames: [
       {
         shot: 'alerts',
+        pace: 'quick',
         path: '/checkout/alerts',
         text: 'You do not have to keep checking. On the Alerts page, click New rule.',
       },
       {
         shot: 'alerts-new',
+        pace: 'normal',
         path: '/checkout/alerts',
         text: 'Choose when to be told, like “a job runs out of retries”. Tick Email to get the alert in your inbox.',
       },
       {
         shot: 'alerts-email',
+        pace: 'quick',
         path: '/checkout/alerts',
         text: 'Click Create rule.',
       },
       {
         shot: 'alerts-saved',
+        pace: 'normal',
         path: '/checkout/alerts',
         text: 'Done. Next time a job fails for good, your team hears about it within seconds.',
       },
@@ -132,16 +152,19 @@ const STEPS: Step[] = [
     frames: [
       {
         shot: 'retry',
+        pace: 'normal',
         path: '/checkout/jobs/receipt-2041',
         text: 'Once the email server is back, open the failed job and click Retry.',
       },
       {
         shot: 'retry-waiting',
+        pace: 'quick',
         path: '/checkout/jobs/receipt-2041',
         text: 'DeadLetter asks your app to run the job again.',
       },
       {
         shot: 'retry-done',
+        pace: 'slow',
         path: '/checkout/jobs/receipt-2041',
         text: 'The job ran again and completed. The customer gets their receipt, and nobody had to dig through logs.',
       },
@@ -159,10 +182,14 @@ const FRAMES = STEPS.flatMap((step, s) =>
 const firstFrameOf = (step: number) => FRAMES.findIndex((f) => f.step === step);
 
 // Timing of one frame, in milliseconds.
-const SETTLE = 900; // look at the new screen before moving
-const MOVE = 1100; // the pointer's trip to the button (matches the CSS transition)
-const PRESS = 550; // the click
-const READ = 3200; // reading time for a frame with nothing to click
+const TIMING: Record<Pace, { settle: number; move: number; read: number }> = {
+  // settle: look at the new screen before moving; move: the pointer's trip to the button; read: a frame
+  // with nothing to click.
+  quick: { settle: 250, move: 650, read: 1500 },
+  normal: { settle: 700, move: 850, read: 2600 },
+  slow: { settle: 2200, move: 950, read: 4500 },
+};
+const PRESS = 400; // the click
 
 type Phase = 'look' | 'move' | 'press';
 
@@ -230,7 +257,7 @@ export function ProductTour() {
     let wait: number;
     let next: () => void;
     if (!frame.target) {
-      wait = READ;
+      wait = TIMING[frame.pace].read;
       next = () => {
         if (last) {
           setPlaying(false);
@@ -238,10 +265,10 @@ export function ProductTour() {
         } else goTo(index + 1);
       };
     } else if (phase === 'look') {
-      wait = SETTLE;
+      wait = TIMING[frame.pace].settle;
       next = () => setPhase('move');
     } else if (phase === 'move') {
-      wait = MOVE + 500;
+      wait = TIMING[frame.pace].move + 250;
       next = () => setPhase('press');
     } else {
       wait = PRESS;
@@ -249,7 +276,7 @@ export function ProductTour() {
     }
     const timer = window.setTimeout(next, wait);
     return () => window.clearTimeout(timer);
-  }, [playing, visible, phase, index, frame.target, last, goTo]);
+  }, [playing, visible, phase, index, frame.target, frame.pace, last, goTo]);
 
   // Where the pointer is: on this frame's button once it has moved there, otherwise where it last clicked.
   const lastTarget = useMemo(() => {
@@ -310,13 +337,20 @@ export function ProductTour() {
                   top: `${frame.target.y}%`,
                   width: `${frame.target.w}%`,
                   height: `${frame.target.h}%`,
+                  ...({ '--move': `${TIMING[frame.pace].move}ms` } as CSSProperties),
                 }}
               />
             )}
             <span
               aria-hidden
               className="dl-tour-pointer pointer-events-none absolute"
-              style={{ left: `${pointer.x}%`, top: `${pointer.y}%` }}
+              style={
+                {
+                  left: `${pointer.x}%`,
+                  top: `${pointer.y}%`,
+                  '--move': `${TIMING[frame.pace].move}ms`,
+                } as CSSProperties
+              }
             >
               {phase === 'press' && <span key={`click-${index}`} className="dl-tour-click" />}
               <svg
