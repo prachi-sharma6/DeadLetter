@@ -5,7 +5,7 @@ import { Logo } from './Logo';
 
 export const SOURCE = 'https://github.com/prachi-sharma6/DeadLetter';
 /** The date the current wording took effect; change it whenever the text changes. */
-export const LEGAL_UPDATED = '21 December 2026';
+export const LEGAL_UPDATED = '22 December 2026';
 
 /** How to reach the operator: the configured support email, otherwise the project's public issue tracker. */
 export function Contact() {

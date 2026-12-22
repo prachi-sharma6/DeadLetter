@@ -70,7 +70,8 @@ describe('public entry points', () => {
       const r = await post('/api/auth/signup', {
         name: 'Rate',
         email: `rate-${Date.now()}-${i}@example.test`,
-        password: 'long enough password 123',
+        password: 'Long enough password 123!',
+        confirmPassword: 'Long enough password 123!',
       });
       expect(r.status).toBe(201);
     }

@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestApp, projectWithKey, type TestApp } from './harness';
+import { PASSWORD, createTestApp, projectWithKey, type TestApp } from './harness';
 
 let t: TestApp;
 beforeAll(async () => {
@@ -82,11 +82,9 @@ describe('live updates (Server-Sent Events)', () => {
     const cookie = (await p.owner.client.get('/api/auth/me')).request.getHeader?.('cookie') as string | undefined;
     const sessionCookie =
       cookie ??
-      (
-        await p.owner.client
-          .post('/api/auth/login')
-          .send({ email: p.owner.email, password: 'correct horse battery staple' })
-      ).headers['set-cookie']?.[0]?.split(';')[0];
+      (await p.owner.client.post('/api/auth/login').send({ email: p.owner.email, password: PASSWORD })).headers[
+        'set-cookie'
+      ]?.[0]?.split(';')[0];
     const ac = new AbortController();
     const res = await fetch(`${base}/api/projects/${p.project.id}/stream`, {
       headers: { cookie: String(sessionCookie) },

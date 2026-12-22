@@ -36,7 +36,12 @@ afterAll(async () => {
 async function sessionIpFor(app: ReturnType<typeof appWith>, xff?: string) {
   const email = uniqueEmail('ip');
   const r = request(app).post('/api/auth/signup').set('origin', ORIGIN);
-  await (xff ? r.set('x-forwarded-for', xff) : r).send({ name: 'Ip', email, password: PASSWORD });
+  await (xff ? r.set('x-forwarded-for', xff) : r).send({
+    name: 'Ip',
+    email,
+    password: PASSWORD,
+    confirmPassword: PASSWORD,
+  });
   return (await db.session.findFirstOrThrow({ where: { user: { email } } })).ip;
 }
 

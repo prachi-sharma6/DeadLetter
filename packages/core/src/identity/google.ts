@@ -4,7 +4,8 @@ import { userActor, writeAudit } from '../audit';
 import { DomainError } from '../errors';
 import { createSession, revokeOtherSessions, type SessionMeta } from './sessions';
 import { makeSlug } from './slug';
-import type { IdentityDeps } from './users';
+import { createLoginChallenge } from './mfa';
+import { notifySecurityEvent, type IdentityDeps } from './users';
 
 /**
  * "Sign in with Google" (OpenID Connect, authorization code flow with PKCE). The browser goes to Google, Google sends
@@ -172,6 +173,7 @@ export async function signInWithGoogle(
   const auditMeta = { requestId: meta.requestId, ip: meta.ip };
   let user = await deps.db.user.findUnique({ where: { googleSub: profile.sub } });
   let created = false;
+  let linked = false;
   if (!user) {
     if (!profile.emailVerified) {
       throw new GoogleSignInError('email_unverified', 'Your Google account email is not verified yet');
@@ -200,6 +202,7 @@ export async function signInWithGoogle(
         });
         return u;
       });
+      linked = true;
     } else {
       try {
         user = await deps.db.$transaction(async (tx) => {
@@ -234,6 +237,18 @@ export async function signInWithGoogle(
       }
     }
   }
+  if (linked) await notifySecurityEvent(deps, user, 'google_linked', meta);
+  if (user.mfaEnabledAt) {
+    // Google proved the identity; two-step sign-in still asks for the authenticator code.
+    const challengeToken = await createLoginChallenge(deps.db, user.id, 'google');
+    await writeAudit(deps.db, userActor(user.id, auditMeta), {
+      action: 'user.mfa_challenged',
+      targetType: 'user',
+      targetId: user.id,
+      metadata: { method: 'google' },
+    });
+    return { user, created, mfaRequired: true as const, challengeToken };
+  }
   const { token, session } = await createSession(deps.db, user.id, meta);
   await writeAudit(deps.db, userActor(user.id, auditMeta), {
     action: 'user.logged_in',
@@ -241,5 +256,5 @@ export async function signInWithGoogle(
     targetId: session.id,
     metadata: { method: 'google' },
   });
-  return { user, created, sessionToken: token, sessionId: session.id };
+  return { user, created, mfaRequired: false as const, sessionToken: token, sessionId: session.id };
 }

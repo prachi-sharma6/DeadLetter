@@ -20,7 +20,8 @@ export default function Privacy() {
         <ul>
           <li>
             <strong>Your account:</strong> your name and email address. If you choose a password, we store only a
-            one-way Argon2id hash of it, never the password itself.
+            one-way Argon2id hash of it, never the password itself. If you turn on two-step sign-in, we store your
+            authenticator key encrypted, and only one-way hashes of your recovery codes.
           </li>
           <li>
             <strong>If you sign in with Google:</strong> your name, your email address, whether Google has verified that
@@ -94,6 +95,10 @@ export default function Privacy() {
           <li>
             A short-lived cookie (10 minutes) during Google sign-in, to make sure the reply really came from Google.
           </li>
+          <li>
+            A short-lived cookie (10 minutes) while you enter a two-step sign-in code, if you turned two-step sign-in
+            on.
+          </li>
           <li>Your light or dark theme choice, saved in your browser only.</li>
         </ul>
         <p>There are no advertising, analytics or third-party cookies.</p>
@@ -109,6 +114,10 @@ export default function Privacy() {
           <li>Sentry: receives error reports about the app itself.</li>
           <li>Google: only if you choose to sign in with Google.</li>
           <li>UptimeRobot and cron-job.org: check that the site is up. They receive no personal data.</li>
+          <li>
+            Have I Been Pwned: when you choose a password, we check whether it appeared in a known data breach. Only the
+            first 5 characters of a one-way hash of the password are sent, never the password itself or your email.
+          </li>
         </ul>
         <p>
           We may also disclose information if the law requires it, or to protect the service and its users from abuse.

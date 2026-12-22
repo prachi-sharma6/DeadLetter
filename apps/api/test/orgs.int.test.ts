@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { authenticateApiKey, type MemoryMailer } from '@deadletter/core';
 import { PLAN_LIMITS } from '@deadletter/shared';
-import { createTestApp, signedUpUser, verify, type TestApp } from './harness';
+import { PASSWORD, createTestApp, signedUpUser, verify, type TestApp } from './harness';
 
 let t: TestApp;
 beforeAll(async () => {
@@ -98,7 +98,9 @@ describe('invitations', () => {
     try {
       const client = noMail.client();
       const email = `nomail-${Date.now()}@example.test`;
-      await client.post('/api/auth/signup').send({ name: 'No Mail', email, password: 'correct horse battery staple' });
+      await client
+        .post('/api/auth/signup')
+        .send({ name: 'No Mail', email, password: PASSWORD, confirmPassword: PASSWORD });
       const orgId = (await client.get('/api/auth/me')).body.data.orgs[0].id;
       const res = await client.post(`/api/orgs/${orgId}/invites`).send({ email: 'friend@example.test' });
       expect(res.status).toBe(201); // email verification is not required when email cannot be sent

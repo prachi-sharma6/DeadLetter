@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { hotp, totpStep } from '@deadletter/core';
 import { PASSWORD, createTestApp, signedUpUser, uniqueEmail, verify, type TestApp } from './harness';
 
 const CLIENT_ID = '1234-test.apps.googleusercontent.com';
@@ -161,7 +162,9 @@ describe('Google sign-in', () => {
   it('lets a Google-only account set a first password, and delete itself by typing its email', async () => {
     const email = uniqueEmail('g-pw');
     const { client } = await signInWithGoogle({ sub: 'sub-pw', email });
-    const set = await client.post('/api/auth/change-password').send({ newPassword: PASSWORD });
+    const set = await client
+      .post('/api/auth/change-password')
+      .send({ newPassword: PASSWORD, confirmPassword: PASSWORD });
     expect(set.status).toBe(200);
     expect((await t.client().post('/api/auth/login').send({ email, password: PASSWORD })).status).toBe(200);
 
@@ -188,5 +191,23 @@ describe('Google sign-in when not configured', () => {
       await plain.close();
     }
     expect((await t.client().get('/api/client-config')).body.googleSignIn).toBe(true);
+  });
+
+  it('still asks for the two-step code after Google when two-step sign-in is on', async () => {
+    const email = uniqueEmail('g-mfa');
+    const first = await signInWithGoogle({ sub: 'sub-mfa', email }, '/account');
+    const setup = await first.client.post('/api/auth/mfa/setup').send({});
+    const secret = setup.body.data.secret as string;
+    await first.client
+      .post('/api/auth/mfa/enable')
+      .send({ code: hotp(secret, totpStep() - 1) })
+      .expect(200);
+
+    const again = await signInWithGoogle({ sub: 'sub-mfa', email }, '/account');
+    expect(again.back.headers.location).toBe('/login?mfa=1&next=%2Faccount');
+    expect(String(again.back.headers['set-cookie'])).not.toMatch(/dl_session=/);
+    expect((await again.client.get('/api/auth/me')).status).toBe(401);
+    expect((await again.client.post('/api/auth/login/mfa').send({ code: hotp(secret, totpStep()) })).status).toBe(200);
+    expect((await again.client.get('/api/auth/me')).status).toBe(200);
   });
 });

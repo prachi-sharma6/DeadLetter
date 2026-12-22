@@ -7,7 +7,9 @@ import { createApp } from '../src/app';
 import { loadApiConfig } from '../src/config';
 
 export const ORIGIN = 'http://localhost:5173';
-export const PASSWORD = 'correct horse battery staple';
+export const PASSWORD = 'Correct horse battery 9!';
+/** A fixed key for encrypting authenticator secrets in tests. */
+export const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7);
 
 let n = 0;
 export const uniqueEmail = (tag = 'user') => `${tag}-${Date.now().toString(36)}-${(n++).toString(36)}@example.test`;
@@ -17,7 +19,12 @@ export const uniqueEmail = (tag = 'user') => `${tag}-${Date.now().toString(36)}-
  * follow verification and invitation links.
  */
 export async function createTestApp(
-  opts: { rateLimits?: 'on' | 'off'; email?: 'memory' | 'disabled'; env?: Record<string, string> } = {},
+  opts: {
+    rateLimits?: 'on' | 'off';
+    email?: 'memory' | 'disabled';
+    env?: Record<string, string>;
+    breachCheck?: (password: string) => Promise<boolean>;
+  } = {},
 ) {
   const config = loadApiConfig({
     ...process.env,
@@ -31,7 +38,13 @@ export async function createTestApp(
   const redis = createRedis({ url: config.REDIS_URL, name: 'api-test', logger, role: 'request' });
   await waitForRedis(redis);
   const mailer: Mailer = opts.email === 'disabled' ? new DisabledMailer() : new MemoryMailer();
-  const app = createApp({ config, logger, db, redis, identity: { db, mailer, appOrigin: ORIGIN } });
+  const app = createApp({
+    config,
+    logger,
+    db,
+    redis,
+    identity: { db, mailer, appOrigin: ORIGIN, encryptionKey: TEST_ENCRYPTION_KEY, breachCheck: opts.breachCheck },
+  });
   return {
     app,
     db,
@@ -55,7 +68,9 @@ export type TestApp = Awaited<ReturnType<typeof createTestApp>>;
 export async function signedUpUser(t: TestApp, name = 'Tester') {
   const client = t.client();
   const email = uniqueEmail(name.toLowerCase().replace(/\W/g, ''));
-  const res = await client.post('/api/auth/signup').send({ name, email, password: PASSWORD });
+  const res = await client
+    .post('/api/auth/signup')
+    .send({ name, email, password: PASSWORD, confirmPassword: PASSWORD });
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
   const me = await client.get('/api/auth/me');
   return {

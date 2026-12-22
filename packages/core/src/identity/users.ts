@@ -1,9 +1,15 @@
 import { isUniqueViolation, type EmailTokenPurpose, type PrismaClient, type User } from '@deadletter/db';
 import { writeAudit, userActor, type Actor } from '../audit';
-import { resetPasswordMessage, verifyEmailMessage } from '../email/templates';
+import {
+  resetPasswordMessage,
+  securityNoticeMessage,
+  verifyEmailMessage,
+  type SecurityEvent,
+} from '../email/templates';
 import type { Mailer } from '../email/mailer';
 import { BadRequestError, DomainError, InvalidStateError, UnauthenticatedError } from '../errors';
 import { burnPasswordCheck, hashPassword, hashToken, newToken, verifyPassword } from './crypto';
+import { createLoginChallenge, verifySecondFactor } from './mfa';
 import { createSession, revokeOtherSessions, type SessionMeta } from './sessions';
 import { makeSlug } from './slug';
 
@@ -14,6 +20,10 @@ export interface IdentityDeps {
   appOrigin: string;
   /** Log email-delivery problems without failing the request that triggered the email. */
   onEmailError?: (err: unknown, purpose: string) => void;
+  /** "Was this password in a data breach?" (Have I Been Pwned). Unset in tests and when turned off. */
+  breachCheck?: (password: string) => Promise<boolean>;
+  /** APP_ENCRYPTION_KEY, for authenticator secrets. Without it two-step sign-in cannot be turned on. */
+  encryptionKey?: Buffer;
 }
 
 const VERIFY_TTL_MS = 24 * 60 * 60_000;
@@ -28,6 +38,7 @@ export const publicUser = (u: User) => ({
   /** False for accounts created with Google that never set a password. */
   hasPassword: u.passwordHash !== null,
   googleLinked: u.googleSub !== null,
+  mfaEnabled: u.mfaEnabledAt !== null,
   createdAt: u.createdAt,
 });
 export type PublicUser = ReturnType<typeof publicUser>;
@@ -38,13 +49,44 @@ class EmailTakenError extends DomainError {
   }
 }
 
-function assertPasswordNotEmail(password: string, email: string) {
-  const local = email.split('@')[0] ?? '';
-  if (local.length >= 4 && password.toLowerCase().includes(local.toLowerCase())) {
-    throw new BadRequestError('WEAK_PASSWORD', 'Your password must not contain your email address', {
-      fields: { password: 'Must not contain your email address' },
-    });
+/**
+ * Checks that need more than the password itself (the format rules live in the shared schema): it must not contain the
+ * user's email or name, and must not be a password known from data breaches. `field` names the form field to flag.
+ */
+async function assertPasswordAcceptable(
+  deps: IdentityDeps,
+  password: string,
+  who: { email: string; name: string },
+  field = 'password',
+) {
+  const lower = password.toLowerCase();
+  const local = who.email.split('@')[0] ?? '';
+  const weak = (message: string) =>
+    new BadRequestError('WEAK_PASSWORD', `Your password ${message.toLowerCase()}`, { fields: { [field]: message } });
+  if (local.length >= 4 && lower.includes(local.toLowerCase())) throw weak('Must not contain your email address');
+  const nameParts = who.name.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  if (nameParts.some((n) => n.length >= 4 && lower.includes(n))) throw weak('Must not contain your name');
+  if (deps.breachCheck && (await deps.breachCheck(password))) {
+    throw new BadRequestError(
+      'BREACHED_PASSWORD',
+      'This password has appeared in a data breach, so attackers try it first. Choose a different one.',
+      { fields: { [field]: 'Found in a known data breach. Choose a different password.' } },
+    );
   }
+}
+
+/** Tell the account owner that something security-related changed. Never fails the request that caused it. */
+export async function notifySecurityEvent(
+  deps: IdentityDeps,
+  user: { email: string; name: string },
+  event: SecurityEvent,
+  meta: { ip?: string } = {},
+) {
+  await sendSafely(deps, `security_${event}`, () =>
+    deps.mailer.send(
+      securityNoticeMessage(user.email, user.name, event, { when: new Date(), ip: meta.ip, appOrigin: deps.appOrigin }),
+    ),
+  );
 }
 
 async function issueEmailToken(deps: IdentityDeps, userId: string, purpose: EmailTokenPurpose, ttlMs: number) {
@@ -91,7 +133,7 @@ export async function signup(
   input: { name: string; email: string; password: string },
   meta: SessionMeta & { requestId?: string } = {},
 ) {
-  assertPasswordNotEmail(input.password, input.email);
+  await assertPasswordAcceptable(deps, input.password, input);
   const passwordHash = await hashPassword(input.password);
   let user: User;
   try {
@@ -136,13 +178,24 @@ export async function login(
     );
     throw new UnauthenticatedError('Incorrect email or password');
   }
+  if (user.mfaEnabledAt) {
+    // The password was right; the session waits for the authenticator code (see completeLoginChallenge).
+    const challengeToken = await createLoginChallenge(deps.db, user.id, 'password');
+    await writeAudit(deps.db, userActor(user.id, { requestId: meta.requestId, ip: meta.ip }), {
+      action: 'user.mfa_challenged',
+      targetType: 'user',
+      targetId: user.id,
+      metadata: { method: 'password' },
+    });
+    return { user, mfaRequired: true as const, challengeToken };
+  }
   const { token, session } = await createSession(deps.db, user.id, meta);
   await writeAudit(deps.db, userActor(user.id, { requestId: meta.requestId, ip: meta.ip }), {
     action: 'user.logged_in',
     targetType: 'session',
     targetId: session.id,
   });
-  return { user, sessionToken: token, sessionId: session.id };
+  return { user, mfaRequired: false as const, sessionToken: token, sessionId: session.id };
 }
 
 // ───────────────────────────── email verification & password reset ─────────────────────────────
@@ -187,7 +240,7 @@ export async function resetPassword(
 ) {
   const row = await consumeEmailToken(deps, input.token, 'RESET_PASSWORD');
   const existing = await deps.db.user.findUniqueOrThrow({ where: { id: row.userId } });
-  assertPasswordNotEmail(input.password, existing.email);
+  await assertPasswordAcceptable(deps, input.password, existing);
   const passwordHash = await hashPassword(input.password);
   await deps.db.$transaction(async (tx) => {
     await tx.user.update({
@@ -201,12 +254,14 @@ export async function resetPassword(
       targetId: row.userId,
     });
   });
+  await notifySecurityEvent(deps, existing, 'password_reset', meta);
 }
 
 export async function changePassword(
   deps: IdentityDeps,
   actor: Actor,
   input: { currentPassword: string; newPassword: string; currentSessionId: string },
+  meta: { ip?: string } = {},
 ) {
   const user = await deps.db.user.findUniqueOrThrow({ where: { id: actor.userId } });
   // An account created with Google has no password yet: the signed-in session is enough to set the first one.
@@ -215,7 +270,12 @@ export async function changePassword(
       fields: { currentPassword: 'Incorrect password' },
     });
   }
-  assertPasswordNotEmail(input.newPassword, user.email);
+  if (user.passwordHash !== null && input.newPassword === input.currentPassword) {
+    throw new BadRequestError('SAME_PASSWORD', 'Choose a password different from your current one', {
+      fields: { newPassword: 'Must be different from your current password' },
+    });
+  }
+  await assertPasswordAcceptable(deps, input.newPassword, user, 'newPassword');
   const passwordHash = await hashPassword(input.newPassword);
   await deps.db.$transaction(async (tx) => {
     await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
@@ -224,9 +284,10 @@ export async function changePassword(
       action: 'user.password_changed',
       targetType: 'user',
       targetId: user.id,
-      metadata: { revokedSessions: revoked },
+      metadata: { revokedSessions: revoked, firstPassword: user.passwordHash === null },
     });
   });
+  await notifySecurityEvent(deps, user, user.passwordHash === null ? 'password_set' : 'password_changed', meta);
 }
 
 export async function updateProfile(deps: IdentityDeps, actor: Actor, input: { name: string }) {
@@ -239,7 +300,7 @@ export async function updateProfile(deps: IdentityDeps, actor: Actor, input: { n
  * Delete the account. Organizations where the user is the only member are deleted with it; if the user is the only
  * owner of an organization that has other members, ownership must be transferred first.
  */
-export async function deleteAccount(deps: IdentityDeps, actor: Actor, password: string) {
+export async function deleteAccount(deps: IdentityDeps, actor: Actor, password: string, code?: string) {
   const user = await deps.db.user.findUniqueOrThrow({ where: { id: actor.userId } });
   if (user.passwordHash === null) {
     // No password to confirm with (Google-only account): the user types their email address instead.
@@ -250,6 +311,11 @@ export async function deleteAccount(deps: IdentityDeps, actor: Actor, password: 
     }
   } else if (!(await verifyPassword(user.passwordHash, password))) {
     throw new BadRequestError('WRONG_PASSWORD', 'Incorrect password', { fields: { password: 'Incorrect password' } });
+  }
+  if (user.mfaEnabledAt && !(await verifySecondFactor(deps, user, code ?? ''))) {
+    throw new BadRequestError('WRONG_CODE', 'Enter a current code from your authenticator app (or a recovery code)', {
+      fields: { code: 'Incorrect or expired code' },
+    });
   }
   await deps.db.$transaction(async (tx) => {
     const memberships = await tx.membership.findMany({ where: { userId: user.id }, include: { org: true } });

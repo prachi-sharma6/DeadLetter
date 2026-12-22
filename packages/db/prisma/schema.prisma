@@ -148,21 +148,57 @@ enum DeliveryStatus {
 // ───────────────────────────── identity & tenancy ─────────────────────────────
 
 model User {
-  id              String    @id @default(uuid(7)) @db.Uuid
+  id               String    @id @default(uuid(7)) @db.Uuid
   /// stored lower-cased; uniqueness is case-insensitive by construction
-  email           String    @unique
-  name            String
+  email            String    @unique
+  name             String
   /// null for accounts that only sign in with Google (they can set a password later with "Forgot password")
-  passwordHash    String?
+  passwordHash     String?
   /// Google account id (the OpenID Connect `sub` claim) once the user has signed in with Google
-  googleSub       String?   @unique
-  emailVerifiedAt DateTime? @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  googleSub        String?   @unique
+  emailVerifiedAt  DateTime? @db.Timestamptz(3)
+  /// two-step sign-in: the authenticator secret, AES-256-GCM encrypted with APP_ENCRYPTION_KEY; null when off
+  mfaSecret        String?
+  /// secret shown during setup, until the user proves the app works with a first code
+  mfaPendingSecret String?
+  mfaEnabledAt     DateTime? @db.Timestamptz(3)
+  /// last accepted 30-second step, so the same code cannot be used twice
+  mfaLastUsedStep  Int?
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
-  memberships Membership[]
-  sessions    Session[]
-  emailTokens EmailToken[]
+  memberships     Membership[]
+  sessions        Session[]
+  emailTokens     EmailToken[]
+  recoveryCodes   MfaRecoveryCode[]
+  loginChallenges LoginChallenge[]
+}
+
+/// One-time backup codes for two-step sign-in (only their SHA-256 is stored).
+model MfaRecoveryCode {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+}
+
+/// A password (or Google) sign-in that still needs the two-step code. The browser holds the token in a cookie.
+model LoginChallenge {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  method    String
+  attempts  Int       @default(0)
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// Server-side sessions: the cookie holds a random token, the database only its SHA-256 hash.

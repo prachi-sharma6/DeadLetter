@@ -29,7 +29,9 @@ const SCOPES = [
 ] as const;
 
 export default function ApiKeys() {
-  const { orgId, projectId, role } = useScope();
+  const { orgId, projectId, role, me } = useScope();
+  // A verified email is required before keys can be made (the server enforces it too).
+  const needsVerify = Boolean(me?.emailConfigured && !me.user.emailVerified);
   const qc = useQueryClient();
   const toast = useToast();
   const isAdmin = can(role, 'ADMIN');
@@ -85,11 +87,17 @@ export default function ApiKeys() {
           </>
         }
         actions={
-          <Button variant="primary" onClick={() => setCreating(true)}>
+          <Button variant="primary" disabled={needsVerify} onClick={() => setCreating(true)}>
             <Plus aria-hidden className="h-4 w-4" /> New key
           </Button>
         }
       />
+      {needsVerify && (
+        <p role="status" className="mb-4 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-sm">
+          Verify your email address before creating API keys: open the link we emailed you. No email? Use “Resend email”
+          at the top of the page.
+        </p>
+      )}
       <div className="card">
         {keys.isPending && <Loading />}
         {keys.isError && <ErrorState error={keys.error} onRetry={() => void keys.refetch()} />}
@@ -98,7 +106,7 @@ export default function ApiKeys() {
             title="No API keys yet"
             description="Create one to connect your app."
             action={
-              <Button variant="primary" onClick={() => setCreating(true)}>
+              <Button variant="primary" disabled={needsVerify} onClick={() => setCreating(true)}>
                 Create key
               </Button>
             }

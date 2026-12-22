@@ -9,7 +9,7 @@ import { expectAccessible, markVerified, report, runOneCommand, uniqueEmail } fr
 test.describe.configure({ mode: 'serial' });
 
 const email = uniqueEmail();
-const password = 'correct horse battery staple e2e';
+const password = 'Correct horse battery staple e2e!';
 let page: Page;
 let key = '';
 let projectUrl = '';
@@ -40,10 +40,13 @@ test('sign-up and sign-in pages are accessible', async () => {
 test('signing up shows field errors, then creates the account', async () => {
   await page.getByLabel('Name').fill('E2E User');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('short');
+  await page.getByLabel('Password', { exact: true }).fill('short');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByText(/at least 12 characters/i).first()).toBeVisible();
-  await page.getByLabel('Password').fill(password);
+  await expect(page.getByText(/still needed: at least 12 characters/i)).toBeVisible();
+  await expect(page.getByText('Passwords do not match')).toBeVisible();
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Retype password', { exact: true }).fill(password);
+  await expect(page.getByText('Passwords match')).toBeVisible();
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
   await expect(page.getByText('Create your first project')).toBeVisible();
@@ -269,7 +272,7 @@ test('account page, sign-out, and sign-in back to the same page', async () => {
   await page.goto(`${projectUrl}/queues`);
   await expect(page).toHaveURL(/\/login\?next=/);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Queues' })).toBeVisible();
 });

@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./redact": "./src/domain/redact.ts",
     "./error-report": "./src/error-report.ts",
-    "./plans": "./src/domain/plans.ts"
+    "./plans": "./src/domain/plans.ts",
+    "./password": "./src/domain/password.ts"
   },
   "dependencies": {
     "zod": "4.6.7"

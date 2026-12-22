@@ -69,6 +69,11 @@ export const apiEnvSchema = z.object({
     .trim()
     .regex(/^google[0-9a-f]{8,32}\.html$/, 'must be the file name Google gives, like google1a2b3c4d.html')
     .optional(),
+  /**
+   * Reject passwords found in data breaches (Have I Been Pwned, k-anonymity: only 5 characters of a SHA-1 hash leave
+   * the server). If the service is unreachable, passwords are accepted on the other rules alone.
+   */
+  PASSWORD_BREACH_CHECK: z.enum(['on', 'off']).default('on'),
   /** Turn off only in tests that exercise many requests; production must keep rate limits on. */
   RATE_LIMITS: z.enum(['on', 'off']).default('on'),
   /** Git commit of the running build, reported by /api/health. */

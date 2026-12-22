@@ -58,6 +58,26 @@ export function readGoogleFlowCookie(req: Request, config: ApiConfig): Record<st
   }
 }
 
+/**
+ * Short-lived cookie for two-step sign-in: after a correct password (or Google), it holds the sign-in challenge token
+ * until the user enters the authenticator code. HttpOnly, so page scripts never see it; ends with the challenge.
+ */
+const mfaCookieName = (config: ApiConfig) => (config.APP_ORIGIN.startsWith('https://') ? '__Host-dl_mfa' : 'dl_mfa');
+
+export function setMfaChallengeCookie(res: Response, config: ApiConfig, token: string) {
+  res.cookie(mfaCookieName(config), token, { ...cookieOptions(config), maxAge: 10 * 60_000 });
+}
+
+export function readMfaChallengeCookie(req: Request, config: ApiConfig): string {
+  const header = req.headers.cookie;
+  const v = header ? parseCookie(header)[mfaCookieName(config)] : undefined;
+  return v && v.length <= 200 ? v : '';
+}
+
+export function clearMfaChallengeCookie(res: Response, config: ApiConfig) {
+  res.clearCookie(mfaCookieName(config), cookieOptions(config));
+}
+
 export function clearGoogleFlowCookie(res: Response, config: ApiConfig) {
   res.clearCookie(googleFlowCookieName(config), cookieOptions(config));
 }

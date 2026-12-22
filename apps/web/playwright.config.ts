@@ -35,6 +35,7 @@ export default defineConfig({
       WEB_DIST_DIR: 'apps/web/dist',
       RUN_WORKER: 'true',
       RATE_LIMITS: 'off',
+      PASSWORD_BREACH_CHECK: 'off', // no calls to the real breach service from tests
       DATABASE_URL: process.env.DATABASE_URL ?? '',
       REDIS_URL: process.env.REDIS_URL ?? '',
     },

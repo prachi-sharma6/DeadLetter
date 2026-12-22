@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { AuthLayout } from '../../components/AuthLayout';
 import { GoogleSignIn, LegalNote } from '../../components/GoogleButton';
+import { NewPasswordFields, localPasswordErrors, passwordReady } from '../../components/PasswordFields';
 import { Button, Field, FormError } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { safeNext } from './Login';
@@ -11,7 +12,8 @@ export default function Signup() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+  const [tried, setTried] = useState(false);
   const signup = useMutation({
     mutationFn: () => api('/auth/signup', { method: 'POST', body: form }),
     onSuccess: () => {
@@ -20,11 +22,13 @@ export default function Signup() {
     },
   });
   const fields = signup.error instanceof ApiError ? signup.error.fields : {};
+  const local = tried ? localPasswordErrors(form.password, form.confirmPassword) : {};
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    signup.mutate();
+    setTried(true);
+    if (passwordReady(form.password, form.confirmPassword)) signup.mutate();
   };
   const next = params.get('next');
   return (
@@ -61,20 +65,16 @@ export default function Signup() {
             />
           )}
         </Field>
-        <Field label="Password" hint="At least 12 characters. A passphrase works well." error={fields.password}>
-          {(a) => (
-            <input
-              {...a}
-              className="input"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={12}
-              value={form.password}
-              onChange={set('password')}
-            />
-          )}
-        </Field>
+        <NewPasswordFields
+          password={form.password}
+          confirm={form.confirmPassword}
+          onPassword={(v) => setForm((f) => ({ ...f, password: v }))}
+          onConfirm={(v) => setForm((f) => ({ ...f, confirmPassword: v }))}
+          errors={{
+            password: local.password ?? fields.password,
+            confirm: local.confirm ?? fields.confirmPassword,
+          }}
+        />
         <Button type="submit" variant="primary" loading={signup.isPending}>
           Create account
         </Button>

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createApiKeySchema, emailSchema, hasRole, inviteSchema, passwordSchema, signupSchema } from '../index';
+import {
+  createApiKeySchema,
+  emailSchema,
+  hasRole,
+  inviteSchema,
+  passwordChecklist,
+  passwordSchema,
+  signupSchema,
+} from '../index';
 
 describe('auth schemas', () => {
   it('normalizes email to trimmed lower case and rejects invalid ones', () => {
@@ -8,13 +16,33 @@ describe('auth schemas', () => {
     expect(emailSchema.safeParse(`${'a'.repeat(250)}@x.io`).success).toBe(false);
   });
 
-  it('applies a length-first password policy', () => {
-    expect(passwordSchema.safeParse('short1!').success).toBe(false);
-    expect(passwordSchema.safeParse('aaaaaaaaaaaaaaaa').success).toBe(false);
-    expect(passwordSchema.safeParse('Password1234').success).toBe(false); // common
-    expect(passwordSchema.safeParse('x'.repeat(129)).success).toBe(false);
-    expect(passwordSchema.safeParse('correct horse battery staple').success).toBe(true);
-    expect(passwordSchema.safeParse('alllowercaseislong').success).toBe(true); // no composition rules
+  it('needs 12+ characters with upper and lower case, a number and a symbol', () => {
+    expect(passwordSchema.safeParse('Short1!').success).toBe(false);
+    expect(passwordSchema.safeParse('correct horse battery staple').success).toBe(false); // no upper, number, symbol
+    expect(passwordSchema.safeParse('Correct horse battery staple').success).toBe(false); // no number, symbol
+    expect(passwordSchema.safeParse('Correct horse battery 9').success).toBe(false); // no symbol
+    expect(passwordSchema.safeParse('Aa1!Aa1!Aa1!Aa1!').success).toBe(false); // too few different characters
+    expect(passwordSchema.safeParse('Password@1234').success).toBe(false); // common
+    expect(passwordSchema.safeParse(`Aa1!${'x'.repeat(126)}`).success).toBe(false); // too long
+    expect(passwordSchema.safeParse('Correct horse battery 9!').success).toBe(true);
+    expect(passwordSchema.safeParse('Ünïcödé-Pässwörd-7').success).toBe(true); // letters beyond A-Z count
+  });
+
+  it('lists the rules for the live checklist', () => {
+    expect(passwordChecklist('abc').map((r) => [r.id, r.met])).toEqual([
+      ['length', false],
+      ['upper', false],
+      ['lower', true],
+      ['number', false],
+      ['symbol', false],
+    ]);
+  });
+
+  it('checks that the retyped password matches', () => {
+    const base = { name: 'A', email: 'a@b.test', password: 'Correct horse battery 9!' };
+    expect(signupSchema.safeParse({ ...base, confirmPassword: base.password }).success).toBe(true);
+    const r = signupSchema.safeParse({ ...base, confirmPassword: 'other' });
+    expect(r.success ? [] : r.error.issues.map((i) => i.path[0])).toEqual(['confirmPassword']);
   });
 
   it('validates sign-up and reports the failing field', () => {

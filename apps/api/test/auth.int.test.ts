@@ -18,7 +18,7 @@ describe('sign up', () => {
     const email = uniqueEmail('new');
     const res = await client
       .post('/api/auth/signup')
-      .send({ name: 'Ada', email: email.toUpperCase(), password: PASSWORD });
+      .send({ name: 'Ada', email: email.toUpperCase(), password: PASSWORD, confirmPassword: PASSWORD });
     expect(res.status).toBe(201);
     expect(res.body.data.user).toMatchObject({ email, name: 'Ada', emailVerified: false });
     expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2/);
@@ -43,7 +43,7 @@ describe('sign up', () => {
     const dup = await t
       .client()
       .post('/api/auth/signup')
-      .send({ name: 'X', email: email.toUpperCase(), password: PASSWORD });
+      .send({ name: 'X', email: email.toUpperCase(), password: PASSWORD, confirmPassword: PASSWORD });
     expect(dup.status).toBe(409);
     expect(dup.body.error.code).toBe('EMAIL_TAKEN');
 
@@ -51,10 +51,12 @@ describe('sign up', () => {
     expect(weak.status).toBe(400);
     expect(Object.keys(weak.body.error.details.fields)).toEqual(expect.arrayContaining(['name', 'email', 'password']));
 
-    const withEmail = await t
-      .client()
-      .post('/api/auth/signup')
-      .send({ name: 'Y', email: 'grace.hopper@example.test', password: 'grace.hopper-is-great' });
+    const withEmail = await t.client().post('/api/auth/signup').send({
+      name: 'Y',
+      email: 'grace.hopper@example.test',
+      password: 'Grace.hopper-is-great1',
+      confirmPassword: 'Grace.hopper-is-great1',
+    });
     expect(withEmail.status).toBe(400);
     expect(withEmail.body.error.code).toBe('WEAK_PASSWORD');
   });
@@ -137,10 +139,24 @@ describe('email verification and password reset', () => {
     expect(unknown.body).toEqual(known.body);
 
     const token = tokenFrom((t.mailer as MemoryMailer).lastLinkTo(email));
-    const newPassword = 'a brand new passphrase';
-    expect((await t.client().post('/api/auth/reset-password').send({ token, password: newPassword })).status).toBe(200);
+    const newPassword = 'A brand new passphrase 2?';
+    expect(
+      (
+        await t
+          .client()
+          .post('/api/auth/reset-password')
+          .send({ token, password: newPassword, confirmPassword: newPassword })
+      ).status,
+    ).toBe(200);
     expect((await client.get('/api/auth/me')).status).toBe(401); // old session revoked
-    expect((await t.client().post('/api/auth/reset-password').send({ token, password: newPassword })).status).toBe(400); // single use
+    expect(
+      (
+        await t
+          .client()
+          .post('/api/auth/reset-password')
+          .send({ token, password: newPassword, confirmPassword: newPassword })
+      ).status,
+    ).toBe(400); // single use
     expect((await t.client().post('/api/auth/login').send({ email, password: PASSWORD })).status).toBe(401);
     expect((await t.client().post('/api/auth/login').send({ email, password: newPassword })).status).toBe(200);
   });
@@ -154,11 +170,17 @@ describe('email verification and password reset', () => {
       data: { expiresAt: new Date(Date.now() - 1) },
     });
     expect(
-      (await t.client().post('/api/auth/reset-password').send({ token, password: 'another long passphrase' })).body
-        .error.code,
+      (
+        await t
+          .client()
+          .post('/api/auth/reset-password')
+          .send({ token, password: 'Another long passphrase 7?', confirmPassword: 'Another long passphrase 7?' })
+      ).body.error.code,
     ).toBe('INVALID_TOKEN');
   });
 });
+
+const NEW_PW = 'Another long passphrase 7?';
 
 describe('change password, export and deletion', () => {
   it('changes the password, keeps this session, signs out the others', async () => {
@@ -167,13 +189,13 @@ describe('change password, export and deletion', () => {
     await phone.post('/api/auth/login').send({ email, password: PASSWORD });
     const wrong = await client
       .post('/api/auth/change-password')
-      .send({ currentPassword: 'nope nope nope', newPassword: 'another long passphrase' });
+      .send({ currentPassword: 'nope nope nope', newPassword: NEW_PW, confirmPassword: NEW_PW });
     expect(wrong.body.error.code).toBe('WRONG_PASSWORD');
     expect(
       (
         await client
           .post('/api/auth/change-password')
-          .send({ currentPassword: PASSWORD, newPassword: 'another long passphrase' })
+          .send({ currentPassword: PASSWORD, newPassword: NEW_PW, confirmPassword: NEW_PW })
       ).status,
     ).toBe(200);
     expect((await client.get('/api/auth/me')).status).toBe(200);

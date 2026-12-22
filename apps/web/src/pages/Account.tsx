@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
+import { NewPasswordFields, PasswordInput, localPasswordErrors, passwordReady } from '../components/PasswordFields';
+import { TwoStepSection } from '../components/TwoStepSection';
 import { Badge, Button, Dialog, Field, FormError, Loading, PageHeader, Section, useToast } from '../components/ui';
 import { ApiError, api, errorMessage } from '../lib/api';
 import { timeAgo } from '../lib/format';
@@ -23,8 +25,13 @@ export default function Account() {
         <Organizations />
         <Profile key={me.data.user.name} name={me.data.user.name} />
         <Password hasPassword={me.data.user.hasPassword} googleLinked={me.data.user.googleLinked} />
+        <TwoStepSection hasPassword={me.data.user.hasPassword} />
         <Sessions />
-        <DataAndDeletion hasPassword={me.data.user.hasPassword} email={me.data.user.email} />
+        <DataAndDeletion
+          hasPassword={me.data.user.hasPassword}
+          mfaEnabled={me.data.user.mfaEnabled}
+          email={me.data.user.email}
+        />
       </div>
     </>
   );
@@ -93,7 +100,9 @@ function Profile({ name: initial }: { name: string }) {
 function Password({ hasPassword, googleLinked }: { hasPassword: boolean; googleLinked: boolean }) {
   const toast = useToast();
   const qc = useQueryClient();
-  const [f, setF] = useState({ currentPassword: '', newPassword: '' });
+  const empty = { currentPassword: '', newPassword: '', confirmPassword: '' };
+  const [f, setF] = useState(empty);
+  const [tried, setTried] = useState(false);
   const change = useMutation({
     mutationFn: () => api('/auth/change-password', { method: 'POST', body: f }),
     onSuccess: () => {
@@ -102,14 +111,20 @@ function Password({ hasPassword, googleLinked }: { hasPassword: boolean; googleL
           ? 'Password changed. Other devices were signed out.'
           : 'Password set. Other devices were signed out.',
       );
-      setF({ currentPassword: '', newPassword: '' });
+      setF(empty);
+      setTried(false);
       void qc.invalidateQueries({ queryKey: ['me'] });
     },
   });
   const fields = change.error instanceof ApiError ? change.error.fields : {};
+  const local = tried ? localPasswordErrors(f.newPassword, f.confirmPassword) : {};
+  const sameAsCurrent = tried && hasPassword && f.newPassword !== '' && f.newPassword === f.currentPassword;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    change.mutate();
+    setTried(true);
+    if (passwordReady(f.newPassword, f.confirmPassword) && !(hasPassword && f.newPassword === f.currentPassword)) {
+      change.mutate();
+    }
   };
   return (
     <Section
@@ -125,10 +140,8 @@ function Password({ hasPassword, googleLinked }: { hasPassword: boolean; googleL
         {hasPassword && (
           <Field label="Current password" error={fields.currentPassword}>
             {(a) => (
-              <input
+              <PasswordInput
                 {...a}
-                className="input"
-                type="password"
                 autoComplete="current-password"
                 value={f.currentPassword}
                 onChange={(e) => setF({ ...f, currentPassword: e.target.value })}
@@ -136,18 +149,20 @@ function Password({ hasPassword, googleLinked }: { hasPassword: boolean; googleL
             )}
           </Field>
         )}
-        <Field label="New password" hint="At least 12 characters." error={fields.newPassword}>
-          {(a) => (
-            <input
-              {...a}
-              className="input"
-              type="password"
-              autoComplete="new-password"
-              value={f.newPassword}
-              onChange={(e) => setF({ ...f, newPassword: e.target.value })}
-            />
-          )}
-        </Field>
+        <NewPasswordFields
+          label="New password"
+          password={f.newPassword}
+          confirm={f.confirmPassword}
+          onPassword={(v) => setF((x) => ({ ...x, newPassword: v }))}
+          onConfirm={(v) => setF((x) => ({ ...x, confirmPassword: v }))}
+          errors={{
+            password:
+              local.password ??
+              (sameAsCurrent ? 'Must be different from your current password' : undefined) ??
+              fields.newPassword,
+            confirm: local.confirm ?? fields.confirmPassword,
+          }}
+        />
         <div>
           <Button type="submit" variant="primary" loading={change.isPending}>
             {hasPassword ? 'Change password' : 'Set password'}
@@ -213,13 +228,22 @@ function Sessions() {
   );
 }
 
-function DataAndDeletion({ hasPassword, email }: { hasPassword: boolean; email: string }) {
+function DataAndDeletion({
+  hasPassword,
+  mfaEnabled,
+  email,
+}: {
+  hasPassword: boolean;
+  mfaEnabled: boolean;
+  email: string;
+}) {
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const qc = useQueryClient();
   const navigate = useNavigate();
   const remove = useMutation({
-    mutationFn: () => api('/auth/me', { method: 'DELETE', body: { password } }),
+    mutationFn: () => api('/auth/me', { method: 'DELETE', body: mfaEnabled ? { password, code } : { password } }),
     onSuccess: () => {
       qc.clear();
       void navigate('/login');
@@ -246,7 +270,12 @@ function DataAndDeletion({ hasPassword, email }: { hasPassword: boolean; email: 
         footer={
           <>
             <Button onClick={() => setDeleting(false)}>Cancel</Button>
-            <Button variant="danger" loading={remove.isPending} disabled={!password} onClick={() => remove.mutate()}>
+            <Button
+              variant="danger"
+              loading={remove.isPending}
+              disabled={!password || (mfaEnabled && !code)}
+              onClick={() => remove.mutate()}
+            >
               Delete my account
             </Button>
           </>
@@ -269,6 +298,20 @@ function DataAndDeletion({ hasPassword, email }: { hasPassword: boolean; email: 
               />
             )}
           </Field>
+          {mfaEnabled && (
+            <Field label="Code from your authenticator app (or a recovery code)">
+              {(a) => (
+                <input
+                  {...a}
+                  className="input font-mono tracking-widest"
+                  autoComplete="one-time-code"
+                  maxLength={20}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              )}
+            </Field>
+          )}
           <FormError message={remove.error ? errorMessage(remove.error) : null} />
         </div>
       </Dialog>

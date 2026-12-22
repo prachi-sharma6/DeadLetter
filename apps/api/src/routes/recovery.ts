@@ -286,6 +286,7 @@ export const recoveryRoutes = [
     path: '/projects/:projectId/recovery/webhook-secret',
     scope: 'project',
     role: 'ADMIN',
+    verified: true,
     summary: 'Create or replace the webhook signing secret (shown once)',
     handler: async (req, res, deps) => {
       res.setHeader('cache-control', 'no-store');
